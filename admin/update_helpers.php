@@ -5,6 +5,8 @@ if (!defined('UPDATER_MAX_FILE_BYTES')) {
     define('UPDATER_MAX_UPDATE_BYTES', 50 * 1024 * 1024);
     define('UPDATER_MAX_UPDATE_FILES', 150);
     define('UPDATER_MAX_TREE_ENTRIES', 5000);
+    define('UPDATER_MAX_ARCHIVE_BYTES', 80 * 1024 * 1024);
+    define('UPDATER_MAX_REMOTE_TOTAL_BYTES', 100 * 1024 * 1024);
     define('UPDATER_BACKUP_KEEP', 3);
 }
 
@@ -27,17 +29,18 @@ function updater_log(string $stateDir, string $message): void
     @file_put_contents($logFile, $line, FILE_APPEND | LOCK_EX);
 }
 
-function updater_http_get(string $url, int $maxBytes): string
+function updater_download_archive(string $url, string $destination, int $maxBytes): void
 {
     $parts = @parse_url($url);
     $scheme = isset($parts['scheme']) ? strtolower((string)$parts['scheme']) : '';
     $host = isset($parts['host']) ? strtolower((string)$parts['host']) : '';
-    $allowedHosts = ['api.github.com', 'raw.githubusercontent.com'];
+    $path = isset($parts['path']) ? (string)$parts['path'] : '';
 
     if (
         !$parts
         || $scheme !== 'https'
-        || !in_array($host, $allowedHosts, true)
+        || $host !== 'codeload.github.com'
+        || $path !== '/dewecorp/ppdb/zip/refs/heads/master'
         || isset($parts['user'])
         || isset($parts['pass'])
         || isset($parts['port'])
@@ -50,10 +53,17 @@ function updater_http_get(string $url, int $maxBytes): string
         throw new UpdaterException('Ekstensi cURL belum tersedia di server.');
     }
 
-    $body = '';
+    $out = @fopen($destination, 'wb');
+    if ($out === false) {
+        throw new UpdaterException('Gagal menyiapkan penyimpanan sementara.');
+    }
+
+    $written = 0;
     $tooLarge = false;
     $ch = curl_init($url);
     if ($ch === false) {
+        fclose($out);
+        @unlink($destination);
         throw new UpdaterException('Gagal menghubungi server pembaruan.');
     }
 
@@ -61,22 +71,27 @@ function updater_http_get(string $url, int $maxBytes): string
         CURLOPT_HTTPGET => true,
         CURLOPT_FOLLOWLOCATION => false,
         CURLOPT_CONNECTTIMEOUT => 10,
-        CURLOPT_TIMEOUT => 45,
+        CURLOPT_TIMEOUT => 180,
         CURLOPT_SSL_VERIFYPEER => true,
         CURLOPT_SSL_VERIFYHOST => 2,
         CURLOPT_USERAGENT => 'PPDB-Updater/1.0',
         CURLOPT_HTTPHEADER => [
-            'Accept: application/json, application/octet-stream;q=0.9, */*;q=0.5',
-            'Cache-Control: no-cache',
+            'Accept: application/zip, application/octet-stream;q=0.9, */*;q=0.5',
+            'Cache-Control: no-cache, no-store, max-age=0',
+            'Pragma: no-cache',
         ],
-        CURLOPT_WRITEFUNCTION => function ($handle, $chunk) use (&$body, &$tooLarge, $maxBytes) {
+        CURLOPT_WRITEFUNCTION => function ($handle, $chunk) use (&$out, &$written, &$tooLarge, $maxBytes) {
             $chunkLength = strlen($chunk);
-            if (strlen($body) + $chunkLength > $maxBytes) {
+            if ($written + $chunkLength > $maxBytes) {
                 $tooLarge = true;
                 return 0;
             }
-            $body .= $chunk;
-            return $chunkLength;
+            $result = @fwrite($out, $chunk);
+            if ($result === false || $result !== $chunkLength) {
+                return 0;
+            }
+            $written += $result;
+            return $result;
         },
     ];
     if (defined('CURLOPT_PROTOCOLS_STR')) {
@@ -88,35 +103,165 @@ function updater_http_get(string $url, int $maxBytes): string
 
     $ok = curl_exec($ch);
     $status = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
-    $detail = curl_error($ch);
     curl_close($ch);
+    fclose($out);
 
     if ($tooLarge) {
+        @unlink($destination);
         throw new UpdaterException('Ukuran data pembaruan melebihi batas yang diizinkan.');
     }
     if ($ok === false) {
+        @unlink($destination);
         throw new UpdaterException('Gagal menghubungi server pembaruan.');
     }
     if ($status !== 200) {
+        @unlink($destination);
         throw new UpdaterException('Server pembaruan mengembalikan respon yang tidak valid.');
     }
-
-    return $body;
+    if (!is_file($destination) || $written <= 0 || (int)@filesize($destination) !== $written) {
+        @unlink($destination);
+        throw new UpdaterException('Paket pembaruan tidak lengkap.');
+    }
 }
 
-function updater_api_json(string $url, int $maxBytes): array
+function updater_read_archive_files(string $archivePath): array
 {
-    $body = updater_http_get($url, $maxBytes);
-    try {
-        $data = json_decode($body, true, 512, JSON_THROW_ON_ERROR);
-    } catch (Throwable $e) {
-        throw new UpdaterException('Respon server pembaruan tidak valid.');
-    }
-    if (!is_array($data)) {
-        throw new UpdaterException('Respon server pembaruan tidak valid.');
+    if (!class_exists('ZipArchive')) {
+        throw new UpdaterException('Ekstensi ZIP belum tersedia di server.');
     }
 
-    return $data;
+    $zip = new ZipArchive();
+    if ($zip->open($archivePath) !== true) {
+        throw new UpdaterException('Paket pembaruan tidak dapat dibuka.');
+    }
+
+    try {
+        $numFiles = (int)$zip->numFiles;
+        if ($numFiles < 1 || $numFiles > UPDATER_MAX_TREE_ENTRIES) {
+            throw new UpdaterException('Data pembaruan terlalu besar untuk diproses.');
+        }
+
+        $root = '';
+        $remoteFiles = [];
+        $totalBytes = 0;
+
+        for ($i = 0; $i < $numFiles; $i++) {
+            $stat = $zip->statIndex($i);
+            if (!is_array($stat) || !isset($stat['name']) || !is_string($stat['name'])) {
+                throw new UpdaterException('Data pembaruan tidak valid.');
+            }
+            $name = $stat['name'];
+            if (
+                $name === ''
+                || strpos($name, "\0") !== false
+                || strpos($name, '\\') !== false
+                || $name[0] === '/'
+                || preg_match('/^[A-Za-z]:/', $name) === 1
+            ) {
+                throw new UpdaterException('Data pembaruan tidak valid.');
+            }
+            if (!empty($stat['encryption_method'])) {
+                throw new UpdaterException('Data pembaruan tidak valid.');
+            }
+
+            $opsys = 0;
+            $attr = 0;
+            if ($zip->getExternalAttributesIndex($i, $opsys, $attr) && $opsys === ZipArchive::OPSYS_UNIX) {
+                $mode = ($attr >> 16) & 0xFFFF;
+                $type = $mode & 0170000;
+                if ($type === 0120000 || ($type !== 0 && $type !== 0100000 && $type !== 0040000)) {
+                    throw new UpdaterException('Data pembaruan tidak valid.');
+                }
+            }
+
+            $slash = strpos($name, '/');
+            if ($slash === false) {
+                throw new UpdaterException('Data pembaruan tidak valid.');
+            }
+            $entryRoot = substr($name, 0, $slash + 1);
+            if ($root === '') {
+                if (preg_match('/^[A-Za-z0-9._-]+\/$/', $entryRoot) !== 1 || $entryRoot === './' || $entryRoot === '../') {
+                    throw new UpdaterException('Data pembaruan tidak valid.');
+                }
+                $root = $entryRoot;
+            } elseif ($entryRoot !== $root) {
+                throw new UpdaterException('Data pembaruan tidak valid.');
+            }
+            if ($name === $root) {
+                continue;
+            }
+
+            $relative = substr($name, strlen($root));
+            if ($relative === '' || preg_match('/[\x00-\x1F\x7F]/', $relative) === 1) {
+                throw new UpdaterException('Data pembaruan tidak valid.');
+            }
+
+            $segments = explode('/', $relative);
+            $lastIndex = count($segments) - 1;
+            $isDirectory = substr($relative, -1) === '/';
+            $isDotFile = false;
+            foreach ($segments as $index => $segment) {
+                if ($segment === '') {
+                    if ($index === $lastIndex && $isDirectory) {
+                        continue;
+                    }
+                    throw new UpdaterException('Data pembaruan tidak valid.');
+                }
+                if ($segment === '.' || $segment === '..' || strpos($segment, ':') !== false) {
+                    throw new UpdaterException('Data pembaruan tidak valid.');
+                }
+                if ($segment[0] === '.') {
+                    if (!($index === $lastIndex && !$isDirectory && $segment === '.htaccess')) {
+                        $isDotFile = true;
+                    }
+                }
+            }
+            if ($isDirectory || $isDotFile) {
+                continue;
+            }
+
+            $path = updater_normalize_relative_path($relative);
+            if ($path === null || !updater_is_allowed_path($path)) {
+                continue;
+            }
+            if (isset($remoteFiles[$path])) {
+                throw new UpdaterException('Data pembaruan tidak valid.');
+            }
+
+            $size = isset($stat['size']) ? (int)$stat['size'] : -1;
+            if ($size < 0 || $size > UPDATER_MAX_FILE_BYTES) {
+                throw new UpdaterException('Ukuran berkas pembaruan terlalu besar.');
+            }
+            $content = $zip->getFromIndex($i);
+            if (!is_string($content) || strlen($content) !== $size) {
+                throw new UpdaterException('Data pembaruan tidak valid.');
+            }
+            if (isset($stat['crc']) && hash('crc32b', $content) !== sprintf('%08x', (int)$stat['crc'])) {
+                throw new UpdaterException('Data pembaruan tidak valid.');
+            }
+
+            $totalBytes += $size;
+            if ($totalBytes > UPDATER_MAX_REMOTE_TOTAL_BYTES) {
+                throw new UpdaterException('Data pembaruan terlalu besar untuk diproses.');
+            }
+
+            $remoteFiles[$path] = [
+                'index' => $i,
+                'sha' => updater_git_blob_sha($content),
+                'size' => $size,
+            ];
+        }
+
+        if (count($remoteFiles) === 0) {
+            throw new UpdaterException('Data pembaruan tidak valid.');
+        }
+        ksort($remoteFiles, SORT_STRING);
+    } catch (Throwable $e) {
+        @$zip->close();
+        throw $e;
+    }
+
+    return ['zip' => $zip, 'files' => $remoteFiles];
 }
 
 function updater_normalize_relative_path($path): ?string
@@ -375,6 +520,80 @@ function updater_prune_backups(string $backupsDir, string $currentBackupDir): vo
     }
 }
 
+function updater_active_script_relative(string $appRoot): string
+{
+    $script = isset($_SERVER['SCRIPT_FILENAME']) ? (string)$_SERVER['SCRIPT_FILENAME'] : '';
+    if ($script === '') {
+        return '';
+    }
+    $realRoot = realpath($appRoot);
+    $realScript = realpath($script);
+    if ($realRoot === false || $realScript === false) {
+        return '';
+    }
+    $root = rtrim(str_replace('\\', '/', $realRoot), '/');
+    $scriptPath = str_replace('\\', '/', $realScript);
+    if (stripos($scriptPath, $root . '/') !== 0) {
+        return '';
+    }
+    $relative = substr($scriptPath, strlen($root) + 1);
+    $normalized = updater_normalize_relative_path($relative);
+
+    return $normalized === null ? '' : $normalized;
+}
+
+function updater_files_identical(string $source, string $target): bool
+{
+    if (!is_file($source) || !is_file($target) || is_link($target)) {
+        return false;
+    }
+    clearstatcache(true, $source);
+    clearstatcache(true, $target);
+    $sourceSize = @filesize($source);
+    $targetSize = @filesize($target);
+    if ($sourceSize === false || $targetSize === false || $sourceSize !== $targetSize) {
+        return false;
+    }
+    $sourceHash = @sha1_file($source);
+    $targetHash = @sha1_file($target);
+    if ($sourceHash === false || $targetHash === false) {
+        return false;
+    }
+
+    return hash_equals($sourceHash, $targetHash);
+}
+
+function updater_replace_file(string $source, string $target): bool
+{
+    if (!is_file($source) || is_link($target)) {
+        return false;
+    }
+    updater_ensure_dir(dirname($target));
+    if (updater_files_identical($source, $target)) {
+        return true;
+    }
+
+    $tmpTarget = dirname($target) . DIRECTORY_SEPARATOR
+        . '.ppdb-upd-' . bin2hex(random_bytes(8)) . '.tmp';
+    if (@copy($source, $tmpTarget)) {
+        @chmod($tmpTarget, 0644);
+        if (@rename($tmpTarget, $target) && updater_files_identical($source, $target)) {
+            return true;
+        }
+        @unlink($tmpTarget);
+    }
+
+    // Di Windows, script yang sedang dieksekusi tidak bisa di-rename,
+    // tetapi masih bisa ditimpa langsung. Jangan pernah unlink target dulu.
+    if (is_file($target) && !is_link($target)) {
+        if (@copy($source, $target) && updater_files_identical($source, $target)) {
+            return true;
+        }
+    }
+
+    return false;
+}
+
 function updater_run(string $appRoot, string $stateDir): array
 {
     if (!is_dir($stateDir)) {
@@ -394,53 +613,23 @@ function updater_run(string $appRoot, string $stateDir): array
     }
 
     $workDir = '';
+    $zipArchive = null;
     try {
-        $commitData = updater_api_json(
-            'https://api.github.com/repos/dewecorp/ppdb/commits/master',
-            4 * 1024 * 1024
-        );
-        $commitSha = isset($commitData['sha']) && is_string($commitData['sha']) ? strtolower($commitData['sha']) : '';
-        if (preg_match('/^[0-9a-f]{40}$/', $commitSha) !== 1) {
-            throw new UpdaterException('Data pembaruan tidak valid.');
-        }
+        $stageRoot = $stateDir . DIRECTORY_SEPARATOR . 'work';
+        updater_remove_tree($stageRoot);
+        updater_ensure_dir($stageRoot);
+        $workDir = $stageRoot . DIRECTORY_SEPARATOR . 'run-' . date('Ymd-His') . '-' . bin2hex(random_bytes(4));
+        updater_ensure_dir($workDir);
 
-        $treeData = updater_api_json(
-            'https://api.github.com/repos/dewecorp/ppdb/git/trees/' . $commitSha . '?recursive=1',
-            4 * 1024 * 1024
-        );
-        if (!isset($treeData['tree']) || !is_array($treeData['tree']) || !empty($treeData['truncated'])) {
-            throw new UpdaterException('Data pembaruan tidak valid.');
-        }
-        if (count($treeData['tree']) > UPDATER_MAX_TREE_ENTRIES) {
-            throw new UpdaterException('Data pembaruan terlalu besar untuk diproses.');
-        }
+        $archivePath = $workDir . DIRECTORY_SEPARATOR . 'update.zip';
+        $archiveUrl = 'https://codeload.github.com/dewecorp/ppdb/zip/refs/heads/master?cb='
+            . time() . '-' . bin2hex(random_bytes(4));
+        updater_download_archive($archiveUrl, $archivePath, UPDATER_MAX_ARCHIVE_BYTES);
 
-        $remoteFiles = [];
-        foreach ($treeData['tree'] as $entry) {
-            if (!is_array($entry) || ($entry['type'] ?? '') !== 'blob') {
-                continue;
-            }
-            if (($entry['mode'] ?? '') !== '100644') {
-                continue;
-            }
-            $path = updater_normalize_relative_path($entry['path'] ?? null);
-            if ($path === null || !updater_is_allowed_path($path)) {
-                continue;
-            }
-            $sha = isset($entry['sha']) && is_string($entry['sha']) ? strtolower($entry['sha']) : '';
-            $size = isset($entry['size']) ? (int)$entry['size'] : -1;
-            if (preg_match('/^[0-9a-f]{40}$/', $sha) !== 1 || $size < 0) {
-                throw new UpdaterException('Data pembaruan tidak valid.');
-            }
-            if ($size > UPDATER_MAX_FILE_BYTES) {
-                throw new UpdaterException('Ukuran berkas pembaruan terlalu besar.');
-            }
-            $remoteFiles[$path] = ['sha' => $sha, 'size' => $size];
-        }
-        if (count($remoteFiles) === 0) {
-            throw new UpdaterException('Data pembaruan tidak valid.');
-        }
-        ksort($remoteFiles, SORT_STRING);
+        $archiveData = updater_read_archive_files($archivePath);
+        $zipArchive = $archiveData['zip'];
+        $remoteFiles = $archiveData['files'];
+        unset($archiveData);
 
         $oldState = updater_read_state($stateDir);
         $oldStateFile = $stateDir . DIRECTORY_SEPARATOR . 'state.json';
@@ -498,22 +687,26 @@ function updater_run(string $appRoot, string $stateDir): array
             ];
         }
 
-        $stageRoot = $stateDir . DIRECTORY_SEPARATOR . 'work';
-        updater_remove_tree($stageRoot);
-        updater_ensure_dir($stageRoot);
-        $workDir = $stageRoot . DIRECTORY_SEPARATOR . 'run-' . date('Ymd-His') . '-' . bin2hex(random_bytes(4));
-        updater_ensure_dir($workDir);
+        $activeScript = updater_active_script_relative($appRoot);
+        if ($activeScript !== '') {
+            $beforeFilter = count($ops);
+            $ops = array_values(array_filter($ops, function ($op) use ($activeScript) {
+                return !($op['type'] === 'delete' && $op['path'] === $activeScript);
+            }));
+            $deleted -= ($beforeFilter - count($ops));
+        }
 
         foreach ($ops as $index => $op) {
             if ($op['type'] !== 'write') {
                 continue;
             }
-            $url = 'https://raw.githubusercontent.com/dewecorp/ppdb/' . $commitSha . '/' . implode(
-                '/',
-                array_map('rawurlencode', explode('/', $op['path']))
-            );
-            $body = updater_http_get($url, UPDATER_MAX_FILE_BYTES);
-            if (strlen($body) !== (int)$op['size'] || !hash_equals($op['sha'], updater_git_blob_sha($body))) {
+            $entryIndex = (int)$remoteFiles[$op['path']]['index'];
+            $body = $zipArchive->getFromIndex($entryIndex);
+            if (
+                !is_string($body)
+                || strlen($body) !== (int)$op['size']
+                || !hash_equals($op['sha'], updater_git_blob_sha($body))
+            ) {
                 throw new UpdaterException('Berkas pembaruan tidak lolos verifikasi.');
             }
             $stageFile = $workDir . DIRECTORY_SEPARATOR . $index . '.blob';
@@ -523,14 +716,16 @@ function updater_run(string $appRoot, string $stateDir): array
             $ops[$index]['stage'] = $stageFile;
         }
 
+        $zipArchive->close();
+        $zipArchive = null;
+
+        $version = date('YmdHi');
         if (count($ops) === 0) {
-            $version = date('YmdHi');
             updater_write_state($stateDir, $version, array_map(function ($fileInfo) {
                 return $fileInfo['sha'];
-            }, $remoteFiles), ['commit' => $commitSha]);
+            }, $remoteFiles));
             return [
                 'version' => $version,
-                'commit' => $commitSha,
                 'written' => 0,
                 'deleted' => 0,
                 'total_files' => count($remoteFiles),
@@ -544,7 +739,7 @@ function updater_run(string $appRoot, string $stateDir): array
 
         $backupMeta = [
             'created_at' => date('c'),
-            'version' => $commitSha,
+            'version' => $version,
             'operations' => [],
         ];
         foreach ($ops as $index => $op) {
@@ -572,25 +767,28 @@ function updater_run(string $appRoot, string $stateDir): array
             json_encode($backupMeta, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PRETTY_PRINT)
         );
 
+        $activeScript = updater_active_script_relative($appRoot);
+        if ($activeScript !== '') {
+            $normalOps = [];
+            $activeOps = [];
+            foreach ($ops as $op) {
+                if ($op['type'] === 'write' && $op['path'] === $activeScript) {
+                    $activeOps[] = $op;
+                } else {
+                    $normalOps[] = $op;
+                }
+            }
+            $ops = array_merge($normalOps, $activeOps);
+        }
+
         $applied = [];
+        $currentPath = '';
         try {
             foreach ($ops as $index => $op) {
+                $currentPath = $op['path'];
                 if ($op['type'] === 'write') {
-                    $target = $op['target'];
-                    updater_ensure_dir(dirname($target));
-                    $tmpTarget = dirname($target) . DIRECTORY_SEPARATOR
-                        . '.ppdb-upd-' . bin2hex(random_bytes(8)) . '.tmp';
-                    if (!@copy($op['stage'], $tmpTarget)) {
+                    if (!updater_replace_file($op['stage'], $op['target'])) {
                         throw new UpdaterException('Gagal menerapkan berkas pembaruan.');
-                    }
-                    @chmod($tmpTarget, 0644);
-                    if (!@rename($tmpTarget, $target)) {
-                        if (is_file($target) && @unlink($target) && @rename($tmpTarget, $target)) {
-                            // Berhasil setelah mengganti berkas lama.
-                        } else {
-                            @unlink($tmpTarget);
-                            throw new UpdaterException('Gagal menerapkan berkas pembaruan.');
-                        }
                     }
                     $applied[$index] = true;
                 } else {
@@ -600,18 +798,17 @@ function updater_run(string $appRoot, string $stateDir): array
                     $applied[$index] = true;
                 }
             }
+            $currentPath = '';
 
-            $version = date('YmdHi');
             updater_write_state($stateDir, $version, array_map(function ($fileInfo) {
                 return $fileInfo['sha'];
-            }, $remoteFiles), ['commit' => $commitSha]);
+            }, $remoteFiles));
         } catch (Throwable $applyError) {
             $rollbackFailed = false;
             foreach ($ops as $index => $op) {
                 try {
                     if (!empty($op['had_file'])) {
-                        updater_ensure_dir(dirname($op['target']));
-                        if (!@copy($op['backup_file'], $op['target'])) {
+                        if (!updater_replace_file($op['backup_file'], $op['target'])) {
                             $rollbackFailed = true;
                         }
                     } elseif (isset($applied[$index]) && is_file($op['target'])) {
@@ -630,7 +827,11 @@ function updater_run(string $appRoot, string $stateDir): array
                 @unlink($oldStateFile);
             }
 
-            updater_log($stateDir, 'Apply failed: ' . $applyError->getMessage());
+            $failDetail = $applyError->getMessage();
+            if ($currentPath !== '') {
+                $failDetail .= ' [' . $currentPath . ']';
+            }
+            updater_log($stateDir, 'Apply failed: ' . $failDetail);
             if ($rollbackFailed) {
                 throw new UpdaterException('Pembaruan gagal dan pemulihan otomatis tidak lengkap. Hubungi pengelola server.');
             }
@@ -641,7 +842,6 @@ function updater_run(string $appRoot, string $stateDir): array
 
         return [
             'version' => $version,
-            'commit' => $commitSha,
             'written' => $written,
             'deleted' => $deleted,
             'total_files' => count($remoteFiles),
@@ -653,6 +853,9 @@ function updater_run(string $appRoot, string $stateDir): array
         updater_log($stateDir, 'Unexpected error: ' . $e->getMessage());
         throw new UpdaterException('Terjadi kesalahan saat memproses pembaruan.');
     } finally {
+        if ($zipArchive instanceof ZipArchive) {
+            @$zipArchive->close();
+        }
         if ($workDir !== '') {
             updater_remove_tree($workDir);
         }
