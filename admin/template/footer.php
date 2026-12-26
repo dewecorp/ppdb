@@ -32,14 +32,6 @@ $csrf_token_value = function_exists('csrf_token') ? csrf_token() : '';
     </a>
 
     <form id="logoutForm" action="logout.php" method="post" style="display:none;"><?= $csrf_input_html; ?></form>
-    <form id="activateUpdateForm" action="system_update.php" method="post" style="display:none;">
-        <?= $csrf_input_html; ?>
-        <input type="hidden" name="aksi" value="activate">
-    </form>
-    <form id="systemUpdateForm" action="system_update.php" method="post" style="display:none;">
-        <?= $csrf_input_html; ?>
-        <input type="hidden" name="aksi" value="install">
-    </form>
 
     <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@4.6.2/dist/js/bootstrap.bundle.min.js"></script>
@@ -66,6 +58,7 @@ $csrf_token_value = function_exists('csrf_token') ? csrf_token() : '';
             var TODAY = <?= json_encode(date('d-m-Y')); ?>;
             var ACADEMIC_YEAR = <?= json_encode($tahun_ajaran); ?>;
             var CSRF_TOKEN = <?= json_encode($csrf_token_value); ?>;
+            var UPDATE_SYSTEM_URL = <?= json_encode(base_url('admin/system_update.php')); ?>;
             var ACADEMIC_YEAR_SLUG = (ACADEMIC_YEAR || '').replace(/[^\w-]+/g, '-').replace(/-+/g, '-').replace(/^-|-$/g, '');
 
             $('form').filter(function () {
@@ -206,48 +199,95 @@ $csrf_token_value = function_exists('csrf_token') ? csrf_token() : '';
                 });
             });
 
-            $('#btnActivateUpdate').on('click', function (e) {
-                e.preventDefault();
-                if ($(this).hasClass('disabled')) return;
-                Swal.fire({
-                    title: 'Aktifkan Update Sistem?',
-                    text: 'Aktifkan hanya saat maintenance dan setelah backup tersedia.',
-                    icon: 'warning',
-                    showCancelButton: true,
-                    confirmButtonText: 'Ya, Aktifkan',
-                    cancelButtonText: 'Batal',
-                    confirmButtonColor: '#f6a400',
-                    cancelButtonColor: '#6c757d'
-                }).then(function (result) {
-                    if (result.isConfirmed) {
-                        $('#activateUpdateForm').submit();
-                    }
-                });
-            });
-
             $('#btnSystemUpdate').on('click', function (e) {
                 e.preventDefault();
-                if ($(this).hasClass('disabled')) return;
+                var $btn = $(this);
+                if ($btn.hasClass('disabled')) return;
+
                 Swal.fire({
-                    title: 'Update Sistem Sekarang?',
-                    text: 'Sistem akan mengambil latest release dari GitHub dewecorp/ppdb dan membuat backup file terlebih dahulu.',
+                    title: 'Update Sistem?',
+                    text: 'Sistem akan memeriksa dan menerapkan pembaruan yang tersedia. Data pendaftar, konfigurasi, dan file unggahan tidak akan ditimpa.',
                     icon: 'question',
                     showCancelButton: true,
                     confirmButtonText: 'Ya, Update',
                     cancelButtonText: 'Batal',
-                    confirmButtonColor: '#4e73df',
+                    confirmButtonColor: '#047857',
                     cancelButtonColor: '#6c757d'
                 }).then(function (result) {
-                    if (result.isConfirmed) {
-                        Swal.fire({
-                            title: 'Memproses update...',
-                            text: 'Mohon tunggu, jangan tutup halaman ini.',
-                            allowOutsideClick: false,
-                            allowEscapeKey: false,
-                            didOpen: function () { Swal.showLoading(); }
+                    if (!result.isConfirmed) return;
+
+                    $btn.addClass('disabled');
+                    Swal.fire({
+                        title: 'Memproses pembaruan...',
+                        html: 'Mohon tunggu, sistem sedang memeriksa dan menerapkan perubahan.<br>Jangan tutup halaman ini.',
+                        allowOutsideClick: false,
+                        allowEscapeKey: false,
+                        showConfirmButton: false,
+                        didOpen: function () {
+                            Swal.showLoading();
+                        }
+                    });
+
+                    var body = 'csrf_token=' + encodeURIComponent(CSRF_TOKEN);
+                    fetch(UPDATE_SYSTEM_URL, {
+                        method: 'POST',
+                        credentials: 'same-origin',
+                        headers: {
+                            'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8',
+                            'X-Requested-With': 'XMLHttpRequest'
+                        },
+                        body: body
+                    }).then(function (response) {
+                        return response.text().then(function (text) {
+                            var data = null;
+                            try {
+                                data = JSON.parse(text);
+                            } catch (err) {
+                                data = null;
+                            }
+                            if (!data || typeof data !== 'object') {
+                                return {
+                                    success: false,
+                                    message: response.ok
+                                        ? 'Respon server tidak valid.'
+                                        : 'Permintaan pembaruan ditolak oleh server.'
+                                };
+                            }
+                            return data;
                         });
-                        $('#systemUpdateForm').submit();
-                    }
+                    }).then(function (data) {
+                        $btn.removeClass('disabled');
+                        if (data.success) {
+                            Swal.fire({
+                                icon: 'success',
+                                title: 'Update Berhasil',
+                                text: data.message || 'Pembaruan sistem berhasil diterapkan.',
+                                confirmButtonText: 'Muat Ulang Halaman',
+                                confirmButtonColor: '#047857',
+                                allowOutsideClick: false,
+                                allowEscapeKey: false
+                            }).then(function () {
+                                window.location.reload();
+                            });
+                        } else {
+                            Swal.fire({
+                                icon: 'error',
+                                title: 'Update Gagal',
+                                text: data.message || 'Pembaruan sistem gagal diproses.',
+                                confirmButtonText: 'Tutup',
+                                confirmButtonColor: '#d33'
+                            });
+                        }
+                    }).catch(function () {
+                        $btn.removeClass('disabled');
+                        Swal.fire({
+                            icon: 'error',
+                            title: 'Update Gagal',
+                            text: 'Tidak dapat terhubung ke server. Periksa koneksi lalu coba lagi.',
+                            confirmButtonText: 'Tutup',
+                            confirmButtonColor: '#d33'
+                        });
+                    });
                 });
             });
 

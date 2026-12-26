@@ -9,7 +9,7 @@ DirectoryIndex index.php
 
     # Blok folder internal tool/repository dan endpoint updater web.
     RewriteRule ^(\.git|\.qoder|\.agents|\.codex|_release|tools)(/|$) - [F,L,NC]
-    RewriteRule ^admin/api/update_system\.php$ - [F,L,NC]
+    RewriteRule ^admin/(?:api/update_system|update_helpers)\.php$ - [F,L,NC]
 
     # Jangan izinkan script berbahaya dari folder writable/static.
     RewriteRule ^(uploads|backups|assets)/.*\.(php[0-9]?|phtml|phar|shtml|cgi|pl|py|sh)$ - [F,L,NC]

@@ -4,6 +4,7 @@ DirectoryIndex index.php
     RewriteEngine On
 
     RewriteRule ^api/update_system\.php$ - [F,L,NC]
+    RewriteRule ^update_helpers\.php$ - [F,L,NC]
 
     RewriteRule ^login/?$ login.php [L,QSA]
     RewriteRule ^logout/?$ logout.php [L,QSA]

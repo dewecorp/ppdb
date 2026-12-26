@@ -3,53 +3,87 @@ require_once dirname(dirname(__FILE__)) . '/config.php';
 require_once __DIR__ . '/bootstrap.php';
 require_once __DIR__ . '/update_helpers.php';
 
-require_admin();
-
 ini_set('display_errors', '0');
-error_reporting(E_ALL & ~E_WARNING & ~E_NOTICE);
+error_reporting(E_ALL);
+
+header('Content-Type: application/json; charset=utf-8');
+header('Cache-Control: no-store, no-cache, must-revalidate');
+header('X-Content-Type-Options: nosniff');
+
+function updater_json_response(array $payload, int $status = 200): void
+{
+    http_response_code($status);
+    echo json_encode($payload, JSON_UNESCAPED_UNICODE);
+    exit;
+}
 
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
-    header('Location: ' . base_url('admin/dashboard'));
-    exit;
+    updater_json_response([
+        'success' => false,
+        'message' => 'Permintaan pembaruan tidak valid.',
+    ], 405);
 }
 
-require_valid_csrf(base_url('admin/dashboard'));
-
-$aksi = isset($_POST['aksi']) ? (string)$_POST['aksi'] : '';
-
-if ($aksi === 'activate') {
-    updater_open_minutes(15);
-    flash('success', 'Update sistem sudah diaktifkan. Jalankan hanya saat maintenance.');
-    log_activity('system_update_open', 'Membuka updater sistem dari dropdown admin');
-    header('Location: ' . ($_SERVER['HTTP_REFERER'] ?? base_url('admin/dashboard')));
-    exit;
+if (!function_exists('is_logged_in') || !is_logged_in() || !function_exists('is_admin') || !is_admin()) {
+    updater_json_response([
+        'success' => false,
+        'message' => 'Anda tidak memiliki akses untuk memperbarui sistem.',
+    ], 403);
 }
 
-if ($aksi === 'install') {
-    if (!updater_is_open()) {
-        flash('error', 'Update sistem belum diaktifkan. Aktifkan update sistem terlebih dahulu.');
-        header('Location: ' . ($_SERVER['HTTP_REFERER'] ?? base_url('admin/dashboard')));
-        exit;
-    }
-
-    $updateError = null;
-    $release = updater_latest_release($updateError);
-    if ($release === null) {
-        flash('error', $updateError ?: 'Gagal menyiapkan update dari branch GitHub.');
-        header('Location: ' . ($_SERVER['HTTP_REFERER'] ?? base_url('admin/dashboard')));
-        exit;
-    }
-
-    if (updater_install($release, $updateError)) {
-        flash('success', 'Update sistem berhasil ke versi ' . $release['version'] . '. Updater sudah dinonaktifkan otomatis.');
-    } else {
-        flash('error', $updateError ?: 'Update sistem gagal.');
-    }
-
-    header('Location: ' . ($_SERVER['HTTP_REFERER'] ?? base_url('admin/dashboard')));
-    exit;
+if (!function_exists('csrf_verify') || !csrf_verify()) {
+    updater_json_response([
+        'success' => false,
+        'message' => 'Sesi keamanan tidak valid. Muat ulang halaman lalu coba lagi.',
+    ], 403);
 }
 
-flash('error', 'Aksi update sistem tidak valid.');
-header('Location: ' . ($_SERVER['HTTP_REFERER'] ?? base_url('admin/dashboard')));
-exit;
+@set_time_limit(240);
+@ignore_user_abort(true);
+if (session_status() === PHP_SESSION_ACTIVE) {
+    session_write_close();
+}
+
+$appRoot = dirname(__DIR__);
+$stateDir = ppdb_private_path('updater');
+
+try {
+    $result = updater_run($appRoot, $stateDir);
+    $version = substr((string)$result['version'], 0, 12);
+    $written = (int)$result['written'];
+    $deleted = (int)$result['deleted'];
+
+    if (function_exists('set_option')) {
+        @set_option('app_version', $version);
+    }
+    if (function_exists('log_activity')) {
+        @log_activity(
+            'system_update',
+            'Pembaruan sistem ke versi ' . $version . '. Berkas diperbarui: ' . $written . ', dihapus: ' . $deleted
+        );
+    }
+
+    $message = ($written === 0 && $deleted === 0)
+        ? 'Sistem sudah menggunakan versi terbaru.'
+        : 'Pembaruan sistem berhasil diterapkan.';
+
+    updater_json_response([
+        'success' => true,
+        'message' => $message,
+        'version' => $version,
+        'written' => $written,
+        'deleted' => $deleted,
+    ]);
+} catch (UpdaterException $e) {
+    updater_log($stateDir, 'Update failed: ' . $e->getMessage());
+    updater_json_response([
+        'success' => false,
+        'message' => $e->getMessage(),
+    ]);
+} catch (Throwable $e) {
+    updater_log($stateDir, 'Unexpected error: ' . $e->getMessage());
+    updater_json_response([
+        'success' => false,
+        'message' => 'Terjadi kesalahan saat memproses pembaruan.',
+    ]);
+}
