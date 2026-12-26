@@ -40,7 +40,7 @@ DirectoryIndex index.php
     # Route admin singkat: /admin/pendaftar -> /admin/index.php?page=pendaftar
     RewriteCond %{REQUEST_FILENAME} !-f
     RewriteCond %{REQUEST_FILENAME} !-d
-    RewriteRule ^admin/(dashboard|madrasah|pendaftar|pengaturan|pengguna|backup)$ admin/index.php?page=$1 [L,QSA]
+    RewriteRule ^admin/(dashboard|madrasah|pendaftar|landing|pengaturan|pengguna|backup)$ admin/index.php?page=$1 [L,QSA]
 
     # Extensionless PHP: /data_pendaftar -> /data_pendaftar.php
     RewriteCond %{REQUEST_FILENAME} !-d

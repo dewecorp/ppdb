@@ -2,13 +2,17 @@
 require __DIR__ . '/config.php';
 
 $status_pendaftaran = get_ppdb_status();
-$info_pendaftaran = get_option('info_pendaftaran', 'Informasi PPDB belum diatur.');
-$syarat_pendaftaran = get_option('syarat_pendaftaran', '');
-$fasilitas_siswa = get_option('fasilitas_siswa', '');
-$alur_pendaftaran = get_option('alur_pendaftaran', '');
 $header_background = get_option('header_background', '');
 $default_tahun = date('Y') . '/' . (date('Y') + 1);
 $tahun_ajaran = get_option('tahun_ajaran', $default_tahun);
+$landing_sections = get_landing_sections(true);
+$landing_nav_labels = [
+    'alur' => 'Alur',
+    'informasi' => 'Info',
+    'syarat' => 'Syarat',
+    'fasilitas' => 'Fasilitas',
+    'kontak' => 'Kontak',
+];
 
 $madrasah = [
     'nama' => 'MI SULTAN FATTAH SUKOSONO',
@@ -96,6 +100,10 @@ $error_message = flash('error');
             color: #f9fafb;
         }
 
+        .section-abu {
+            background-color: #e5e7eb;
+        }
+
         .section-info .section-title {
             color: #f9fafb;
         }
@@ -103,6 +111,16 @@ $error_message = flash('error');
         .section-info .card {
             background-color: transparent;
             border: 0;
+        }
+
+        .section-fasilitas .card {
+            color: #1f2937;
+        }
+
+        .section-kontak .card {
+            background-color: transparent;
+            border: 0;
+            color: #f9fafb;
         }
 
         .info-text {
@@ -432,11 +450,13 @@ $error_message = flash('error');
             </button>
             <div class="collapse navbar-collapse" id="navbarNav">
                 <ul class="navbar-nav ml-auto">
-                    <li class="nav-item"><a class="nav-link" href="#alur">Alur</a></li>
-                    <li class="nav-item"><a class="nav-link" href="#informasi">Info</a></li>
-                    <li class="nav-item"><a class="nav-link" href="#syarat">Syarat</a></li>
-                    <li class="nav-item"><a class="nav-link" href="#fasilitas">Fasilitas</a></li>
-                    <li class="nav-item"><a class="nav-link" href="#kontak">Kontak</a></li>
+                    <?php foreach ($landing_sections as $navSection):
+                        $navKey = trim((string)($navSection['section_key'] ?? ''));
+                        $navAnchor = $navKey !== '' ? $navKey : 'section-' . (int)$navSection['id'];
+                        $navLabel = ($navKey !== '' && isset($landing_nav_labels[$navKey])) ? $landing_nav_labels[$navKey] : (string)$navSection['title'];
+                    ?>
+                    <li class="nav-item"><a class="nav-link" href="#<?= esc($navAnchor); ?>"><?= esc($navLabel); ?></a></li>
+                    <?php endforeach; ?>
                 <li class="nav-item"><a class="nav-link" href="<?= esc(base_url('data_pendaftar')); ?>">Data Pendaftar</a></li>
                 <li class="nav-item"><a class="nav-link" href="<?= esc(base_url('admin/login')); ?>" target="_blank" rel="noopener" title="Login Admin"><i class="fas fa-cog"></i></a></li>
                 </ul>
@@ -470,85 +490,31 @@ $error_message = flash('error');
         </div>
     </header>
 
-    <section id="alur" class="section" style="background-color:#e5e7eb;">
-        <div class="container">
-            <h3 class="section-title text-center">Alur PPDB Online</h3>
-            <div class="row justify-content-center">
-                <div class="col-lg-10">
-                    <div class="card shadow-sm border-0">
-                        <div class="card-body">
-                            <?php if (trim($alur_pendaftaran) !== '') : ?>
-                            <div class="alur-timeline">
-                                <?= $alur_pendaftaran; ?>
-                            </div>
-                            <?php else : ?>
-                            <p>Alur pendaftaran belum diatur oleh admin.</p>
-                            <?php endif; ?>
-                        </div>
-                    </div>
-                </div>
-            </div>
-        </div>
-    </section>
-
-    <section id="informasi" class="section section-info">
-        <div class="container">
-            <h3 class="section-title text-center">Informasi PPDB Online</h3>
-            <div class="row justify-content-center">
-                <div class="col-lg-10">
-                    <div class="card shadow-sm border-0">
-                        <div class="card-body info-text">
-                            <?= $info_pendaftaran; ?>
-                        </div>
-                    </div>
-                </div>
-            </div>
-        </div>
-    </section>
-
-    <section id="syarat" class="section">
-        <div class="container">
-            <h3 class="section-title text-center">Syarat Pendaftaran</h3>
-            <div class="row justify-content-center">
-                <div class="col-lg-10">
-                    <div class="card shadow-sm border-0">
-                        <div class="card-body">
-                            <?php if (trim($syarat_pendaftaran) !== '') : ?>
-                            <div class="syarat-modern">
-                                <?= $syarat_pendaftaran; ?>
-                            </div>
-                            <?php else : ?>
-                            <p>Syarat pendaftaran belum diatur oleh admin.</p>
-                            <?php endif; ?>
-                        </div>
-                    </div>
-                </div>
-            </div>
-        </div>
-    </section>
-
-    <section id="fasilitas" class="section section-fasilitas">
+    <?php foreach ($landing_sections as $section):
+        $sectionKey = trim((string)($section['section_key'] ?? ''));
+        $sectionId = $sectionKey !== '' ? $sectionKey : 'section-' . (int)$section['id'];
+        $sectionStyle = $sectionKey !== '' ? landing_section_builtin_style($sectionKey) : (string)($section['style'] ?? 'default');
+        if (!array_key_exists($sectionStyle, landing_section_style_options())) {
+            $sectionStyle = 'default';
+        }
+        $sectionClass = 'section';
+        $sectionInlineStyle = '';
+        if ($sectionStyle === 'abu') {
+            $sectionInlineStyle = ' style="background-color:#e5e7eb;"';
+        } elseif ($sectionStyle === 'info') {
+            $sectionClass .= ' section-info';
+        } elseif ($sectionStyle === 'fasilitas') {
+            $sectionClass .= ' section-fasilitas';
+        } elseif ($sectionStyle === 'kontak') {
+            $sectionClass .= ' section-kontak text-white';
+        }
+        $sectionTitle = (string)$section['title'];
+        $sectionContent = (string)($section['content'] ?? '');
+    ?>
+    <section id="<?= esc($sectionId); ?>" class="<?= esc($sectionClass); ?>"<?= $sectionInlineStyle; ?>>
         <div class="container" style="position: relative; z-index: 1;">
-            <h3 class="section-title text-center">Fasilitas Siswa Baru</h3>
-            <div class="row justify-content-center">
-                <div class="col-lg-10">
-                    <?php if (trim($fasilitas_siswa) !== '') : ?>
-                    <div class="fasilitas-modern">
-                        <?= $fasilitas_siswa; ?>
-                    </div>
-                    <?php else : ?>
-                    <div class="text-center text-white-50">
-                        <p>Fasilitas siswa baru belum diatur oleh admin.</p>
-                    </div>
-                    <?php endif; ?>
-                </div>
-            </div>
-        </div>
-    </section>
-
-    <section id="kontak" class="section section-kontak text-white">
-        <div class="container">
-            <h3 class="section-title text-center">KONTAK KAMI</h3>
+            <h3 class="section-title text-center"><?= esc($sectionTitle); ?></h3>
+            <?php if ($sectionKey === 'kontak'): ?>
             <div class="row justify-content-center">
                 <div class="col-lg-8 text-center">
                     <p class="mb-1 font-weight-bold"><?= esc($madrasah['nama']); ?></p>
@@ -584,8 +550,80 @@ $error_message = flash('error');
                     </div>
                 </div>
             </div>
+            <?php elseif ($sectionKey === 'alur'): ?>
+            <div class="row justify-content-center">
+                <div class="col-lg-10">
+                    <div class="card shadow-sm border-0">
+                        <div class="card-body">
+                            <?php if (trim($sectionContent) !== ''): ?>
+                            <div class="alur-timeline">
+                                <?= $sectionContent; ?>
+                            </div>
+                            <?php else: ?>
+                            <p>Alur pendaftaran belum diatur oleh admin.</p>
+                            <?php endif; ?>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <?php elseif ($sectionKey === 'informasi'): ?>
+            <div class="row justify-content-center">
+                <div class="col-lg-10">
+                    <div class="card shadow-sm border-0">
+                        <div class="card-body info-text">
+                            <?php if (trim($sectionContent) !== ''): ?>
+                            <?= $sectionContent; ?>
+                            <?php else: ?>
+                            <p>Informasi PPDB belum diatur oleh admin.</p>
+                            <?php endif; ?>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <?php elseif ($sectionKey === 'syarat'): ?>
+            <div class="row justify-content-center">
+                <div class="col-lg-10">
+                    <div class="card shadow-sm border-0">
+                        <div class="card-body">
+                            <?php if (trim($sectionContent) !== ''): ?>
+                            <div class="syarat-modern">
+                                <?= $sectionContent; ?>
+                            </div>
+                            <?php else: ?>
+                            <p>Syarat pendaftaran belum diatur oleh admin.</p>
+                            <?php endif; ?>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <?php elseif ($sectionKey === 'fasilitas'): ?>
+            <div class="row justify-content-center">
+                <div class="col-lg-10">
+                    <?php if (trim($sectionContent) !== ''): ?>
+                    <div class="fasilitas-modern">
+                        <?= $sectionContent; ?>
+                    </div>
+                    <?php else: ?>
+                    <div class="text-center text-white-50">
+                        <p>Fasilitas siswa baru belum diatur oleh admin.</p>
+                    </div>
+                    <?php endif; ?>
+                </div>
+            </div>
+            <?php else: ?>
+            <div class="row justify-content-center">
+                <div class="col-lg-10">
+                    <div class="card shadow-sm border-0">
+                        <div class="card-body">
+                            <?= $sectionContent; ?>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <?php endif; ?>
         </div>
     </section>
+    <?php endforeach; ?>
 
     <footer class="footer text-center">
         <div class="container">

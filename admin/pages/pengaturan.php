@@ -1,6 +1,12 @@
 <?php
 require_admin();
 
+$pengaturan_url = base_url('admin/pengaturan');
+$pengaturan_redirect = function () use ($pengaturan_url) {
+    echo '<script>window.location.href="' . esc($pengaturan_url) . '";</script>';
+    exit;
+};
+
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     require_valid_csrf(base_url('admin/pengaturan'));
     $aksi = isset($_POST['aksi']) ? $_POST['aksi'] : '';
@@ -11,8 +17,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         } else {
             flash('error', 'Gagal mereset nomor pendaftaran.');
         }
-        echo '<script>window.location.href="' . esc(base_url('admin/pengaturan')) . '";</script>';
-        exit;
+        $pengaturan_redirect();
     }
     if ($aksi === 'reset_jadwal') {
         set_option('pendaftaran_start_at', '');
@@ -20,14 +25,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         set_option('pendaftaran_open_until', '');
         flash('success', 'Jadwal pendaftaran berhasil direset.');
         log_activity('reset_jadwal', 'Reset jadwal pendaftaran');
-        echo '<script>window.location.href="' . esc(base_url('admin/index.php?page=pengaturan')) . '";</script>';
-        exit;
+        $pengaturan_redirect();
     }
+
     $status_pendaftaran = isset($_POST['status_pendaftaran']) && $_POST['status_pendaftaran'] === 'buka' ? 'buka' : 'tutup';
-    $info_pendaftaran = isset($_POST['info_pendaftaran']) ? $_POST['info_pendaftaran'] : '';
-    $syarat_pendaftaran = isset($_POST['syarat_pendaftaran']) ? $_POST['syarat_pendaftaran'] : '';
-    $fasilitas_siswa = isset($_POST['fasilitas_siswa']) ? $_POST['fasilitas_siswa'] : '';
-    $alur_pendaftaran = isset($_POST['alur_pendaftaran']) ? $_POST['alur_pendaftaran'] : '';
     $tahun_ajaran = isset($_POST['tahun_ajaran']) ? trim($_POST['tahun_ajaran']) : '';
     $pendaftaran_start_at = isset($_POST['pendaftaran_start_at']) ? trim($_POST['pendaftaran_start_at']) : '';
     $pendaftaran_end_at = isset($_POST['pendaftaran_end_at']) ? trim($_POST['pendaftaran_end_at']) : '';
@@ -36,7 +37,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if ($status_pendaftaran === 'buka') {
         $tsNow = time();
         if ($pendaftaran_start_at !== '' && strtotime($pendaftaran_start_at) > $tsNow) {
-            $pendaftaran_start_at = ''; 
+            $pendaftaran_start_at = '';
         }
         if ($pendaftaran_end_at !== '' && strtotime($pendaftaran_end_at) < $tsNow) {
             $pendaftaran_end_at = '';
@@ -44,10 +45,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 
     set_option('status_pendaftaran', $status_pendaftaran);
-    set_option('info_pendaftaran', $info_pendaftaran);
-    set_option('syarat_pendaftaran', $syarat_pendaftaran);
-    set_option('fasilitas_siswa', $fasilitas_siswa);
-    set_option('alur_pendaftaran', $alur_pendaftaran);
     if ($tahun_ajaran !== '') {
         set_option('tahun_ajaran', $tahun_ajaran);
     }
@@ -70,8 +67,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $newName = secure_uploaded_image($_FILES['header_background'], 'header', $uploadDir, $uploadError);
         if ($newName === null) {
             flash('error', $uploadError ?: 'Background header tidak valid.');
-            echo '<script>window.location.href="' . esc(base_url('admin/index.php?page=pengaturan')) . '";</script>';
-            exit;
+            $pengaturan_redirect();
         }
 
         $oldBg = basename(get_option('header_background', ''));
@@ -83,18 +79,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     flash('success', 'Pengaturan berhasil disimpan.');
     log_activity('update_settings', 'Perbarui pengaturan sistem');
-    echo '<script>window.location.href="' . esc(base_url('admin/pengaturan')) . '";</script>';
-    exit;
+    $pengaturan_redirect();
 }
 
 // Pastikan status sinkron dengan jadwal (otomatis tutup jika expired)
 get_ppdb_status();
 
 $status_pendaftaran = get_option('status_pendaftaran', 'tutup');
-$info_pendaftaran = get_option('info_pendaftaran', '');
-$syarat_pendaftaran = get_option('syarat_pendaftaran', '');
-$fasilitas_siswa = get_option('fasilitas_siswa', '');
-$alur_pendaftaran = get_option('alur_pendaftaran', '');
 $header_background = get_option('header_background', '');
 $default_tahun = date('Y') . '/' . (date('Y') + 1);
 $tahun_ajaran = get_option('tahun_ajaran', $default_tahun);
@@ -109,12 +100,22 @@ $_end_val = $_end_raw !== '' ? date('Y-m-d\TH:i', strtotime($_end_raw)) : '';
         <h1 class="h3 mb-0 text-gray-800">Pengaturan PPDB</h1>
     </div>
 
-    <form action="<?= base_url('admin/pengaturan'); ?>" method="POST" enctype="multipart/form-data">
+    <div class="alert alert-info d-flex align-items-center justify-content-between flex-wrap">
+        <div class="mr-3">
+            <i class="fas fa-layer-group mr-1"></i>
+            Konten teks section landing (Alur, Informasi, Syarat, Fasilitas, dan Kontak) dikelola di menu <strong>Section Landing</strong>.
+        </div>
+        <a href="<?= esc(base_url('admin/landing')); ?>" class="btn btn-sm btn-info mt-2 mt-sm-0">
+            <i class="fas fa-cog"></i> Kelola Section Landing
+        </a>
+    </div>
+
+    <form action="<?= esc($pengaturan_url); ?>" method="POST" enctype="multipart/form-data">
         <div class="row">
             <div class="col-lg-6">
                 <div class="card shadow mb-4">
                     <div class="card-header py-3">
-                        <h6 class="m-0 font-weight-bold text-primary">Status & Informasi Pendaftaran</h6>
+                        <h6 class="m-0 font-weight-bold text-primary">Status Pendaftaran & Tahun Ajaran</h6>
                     </div>
                     <div class="card-body">
                         <div class="form-group">
@@ -134,79 +135,15 @@ $_end_val = $_end_raw !== '' ? date('Y-m-d\TH:i', strtotime($_end_raw)) : '';
                                 <small class="text-muted d-block mt-1">Mereset urutan nomor, tahun aktif tetap.</small>
                             </div>
                         </div>
-                        <div class="form-group">
+                        <div class="form-group mb-0">
                             <label>Tahun Ajaran</label>
                             <input type="text" name="tahun_ajaran" class="form-control"
                                 value="<?= esc($tahun_ajaran); ?>" placeholder="contoh: 2025/2026">
                             <small class="text-muted">Gunakan format YYYY/YYYY.</small>
                         </div>
-                        <div class="form-group">
-                            <label>Informasi Pendaftaran</label>
-                            <textarea name="info_pendaftaran" id="info_pendaftaran"
-                                class="form-control" rows="10"><?= $info_pendaftaran; ?></textarea>
-                            <small class="text-muted">Gunakan editor untuk menulis informasi PPDB.</small>
-                        </div>
                     </div>
                 </div>
-            </div>
 
-            <div class="col-lg-6">
-                <div class="card shadow mb-4">
-                    <div class="card-header py-3">
-                        <h6 class="m-0 font-weight-bold text-primary">Background Header</h6>
-                    </div>
-                    <div class="card-body">
-                        <div class="form-group">
-                            <label>Upload Background Header</label>
-                            <input type="file" name="header_background" class="form-control-file">
-                            <small class="text-muted">Format: JPG/PNG.</small>
-                            <?php if ($header_background !== ''): ?>
-                            <div class="mt-2">
-                                <img src="<?= esc(base_url('uploads/' . $header_background)); ?>" alt="Header"
-                                    class="img-fluid rounded">
-                            </div>
-                            <?php endif; ?>
-                        </div>
-                        <div class="form-group">
-                            <label>Alur PPDB Online</label>
-                            <textarea name="alur_pendaftaran" id="alur_pendaftaran"
-                                class="form-control" rows="8"><?= $alur_pendaftaran; ?></textarea>
-                            <small class="text-muted">Tuliskan alur pendaftaran atau upload gambar alur.</small>
-                        </div>
-                    </div>
-                </div>
-            </div>
-            <div class="col-lg-6">
-                <div class="card shadow mb-4">
-                    <div class="card-header py-3">
-                        <h6 class="m-0 font-weight-bold text-primary">Syarat Pendaftaran</h6>
-                    </div>
-                    <div class="card-body">
-                        <div class="form-group">
-                            <label>Syarat Pendaftaran (Timeline)</label>
-                            <textarea name="syarat_pendaftaran" id="syarat_pendaftaran"
-                                class="form-control" rows="10"><?= $syarat_pendaftaran; ?></textarea>
-                            <small class="text-muted">Tuliskan syarat dalam bentuk urutan/timeline.</small>
-                        </div>
-                    </div>
-                </div>
-            </div>
-            <div class="col-lg-6">
-                <div class="card shadow mb-4">
-                    <div class="card-header py-3">
-                        <h6 class="m-0 font-weight-bold text-primary">Fasilitas Siswa Baru</h6>
-                    </div>
-                    <div class="card-body">
-                        <div class="form-group">
-                            <label>Daftar Fasilitas</label>
-                            <textarea name="fasilitas_siswa" id="fasilitas_siswa"
-                                class="form-control" rows="10"><?= $fasilitas_siswa; ?></textarea>
-                            <small class="text-muted">Tuliskan fasilitas yang akan didapatkan siswa baru.</small>
-                        </div>
-                    </div>
-                </div>
-            </div>
-            <div class="col-lg-6">
                 <div class="card shadow mb-4">
                     <div class="card-header py-3">
                         <h6 class="m-0 font-weight-bold text-primary">Jadwal Pendaftaran</h6>
@@ -227,94 +164,30 @@ $_end_val = $_end_raw !== '' ? date('Y-m-d\TH:i', strtotime($_end_raw)) : '';
                     </div>
                 </div>
             </div>
+
+            <div class="col-lg-6">
+                <div class="card shadow mb-4">
+                    <div class="card-header py-3">
+                        <h6 class="m-0 font-weight-bold text-primary">Background Header</h6>
+                    </div>
+                    <div class="card-body">
+                        <div class="form-group mb-0">
+                            <label>Upload Background Header</label>
+                            <input type="file" name="header_background" class="form-control-file">
+                            <small class="text-muted">Format: JPG/PNG.</small>
+                            <?php if ($header_background !== ''): ?>
+                            <div class="mt-2">
+                                <img src="<?= esc(base_url('uploads/' . $header_background)); ?>" alt="Header"
+                                    class="img-fluid rounded">
+                            </div>
+                            <?php endif; ?>
+                        </div>
+                    </div>
+                </div>
+            </div>
         </div>
 
         <button type="submit" class="btn btn-primary mb-4">Simpan Pengaturan</button>
     </form>
 
 </div>
-
-<script>
-    window.initEditors = function () {
-        if (!window.jQuery) return;
-
-        (function ($) {
-            if (!$.fn.wysihtml5) {
-                $.fn.wysihtml5 = function () {
-                    return this.each(function () {
-                        var $textarea = $(this);
-                        var initial = $textarea.val() || '';
-                        var $wrapper = $('<div class="wysihtml5-wrapper mb-2"></div>');
-                        var $toolbar = $('<div class="btn-toolbar mb-2 wysihtml5-toolbar" role="toolbar"></div>');
-
-                        var groups = [
-                            [
-                                { cmd: 'bold', icon: 'fa-bold', title: 'Tebal' },
-                                { cmd: 'italic', icon: 'fa-italic', title: 'Miring' },
-                                { cmd: 'underline', icon: 'fa-underline', title: 'Garis bawah' }
-                            ],
-                            [
-                                { cmd: 'insertUnorderedList', icon: 'fa-list-ul', title: 'Bullet' },
-                                { cmd: 'insertOrderedList', icon: 'fa-list-ol', title: 'Numbered' }
-                            ],
-                            [
-                                { cmd: 'justifyLeft', icon: 'fa-align-left', title: 'Rata kiri' },
-                                { cmd: 'justifyCenter', icon: 'fa-align-center', title: 'Rata tengah' },
-                                { cmd: 'justifyRight', icon: 'fa-align-right', title: 'Rata kanan' }
-                            ],
-                            [
-                                { cmd: 'createLink', icon: 'fa-link', title: 'Tambah link' },
-                                { cmd: 'removeFormat', icon: 'fa-eraser', title: 'Bersihkan format' }
-                            ]
-                        ];
-
-                        $.each(groups, function (_, groupButtons) {
-                            var $group = $('<div class="btn-group mr-2" role="group"></div>');
-                            $.each(groupButtons, function (_, b) {
-                                var $btn = $('<button type="button" class="btn btn-sm btn-light border"></button>');
-                                $btn.attr('data-command', b.cmd);
-                                $btn.attr('title', b.title);
-                                $btn.append($('<i class="fas ' + b.icon + '"></i>'));
-                                $group.append($btn);
-                            });
-                            $toolbar.append($group);
-                        });
-
-                        var $editor = $('<div class="wysihtml5-editor form-control" contenteditable="true"></div>');
-                        $editor.html(initial);
-
-                        $textarea.after($wrapper);
-                        $wrapper.append($toolbar).append($editor);
-                        $textarea.hide();
-
-                        $toolbar.on('click', 'button[data-command]', function (e) {
-                            e.preventDefault();
-                            var cmd = $(this).attr('data-command');
-                            $editor.focus();
-                            if (cmd === 'createLink') {
-                                var url = window.prompt('Masukkan URL', 'https://');
-                                if (url) {
-                                    if (!/^https?:\/\//i.test(url)) {
-                                        url = 'http://' + url;
-                                    }
-                                    document.execCommand('createLink', false, url);
-                                }
-                                return;
-                            }
-                            document.execCommand(cmd, false, null);
-                        });
-
-                        var sync = function () {
-                            $textarea.val($editor.html());
-                        };
-
-                        $editor.on('keyup blur input', sync);
-                        $textarea.closest('form').on('submit', sync);
-                    });
-                };
-            }
-
-            $('#info_pendaftaran,#alur_pendaftaran,#syarat_pendaftaran,#fasilitas_siswa').wysihtml5();
-        })(jQuery);
-    };
-</script>

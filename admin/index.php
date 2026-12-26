@@ -4,7 +4,7 @@ require_once __DIR__ . '/bootstrap.php';
 require_login();
 
 $page = isset($_GET['page']) ? $_GET['page'] : 'dashboard';
-$allowed_pages = ['dashboard', 'madrasah', 'pendaftar', 'pengaturan', 'pengguna', 'backup'];
+$allowed_pages = ['dashboard', 'madrasah', 'pendaftar', 'landing', 'pengaturan', 'pengguna', 'backup'];
 
 if (!is_admin()) {
     $allowed_pages = ['dashboard', 'madrasah', 'pendaftar'];

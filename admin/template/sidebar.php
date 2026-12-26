@@ -69,6 +69,12 @@ function active_menu(string $page, string $current): string
     </li>
 
     <?php if ($is_admin_user): ?>
+    <li class="nav-item <?= active_menu('landing', $current_page); ?>">
+        <a class="nav-link" href="<?= base_url('admin/landing'); ?>">
+            <i class="fas fa-fw fa-layer-group"></i>
+            <span>Section Landing</span></a>
+    </li>
+
     <li class="nav-item <?= active_menu('pengaturan', $current_page); ?>">
         <a class="nav-link" href="<?= base_url('admin/pengaturan'); ?>">
             <i class="fas fa-fw fa-cogs"></i>

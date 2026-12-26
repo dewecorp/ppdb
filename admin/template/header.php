@@ -57,6 +57,7 @@ if ($notif_res = $mysqli->query($notif_sql)) {
             'dashboard' => 'Dashboard',
             'madrasah' => 'Data Madrasah',
             'pendaftar' => 'Data Pendaftar',
+            'landing' => 'Section Landing',
             'pengaturan' => 'Pengaturan PPDB',
             'pengguna' => 'Pengguna',
             'backup' => 'Backup & Restore',

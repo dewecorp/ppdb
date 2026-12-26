@@ -7,7 +7,7 @@ DirectoryIndex index.php
 
     RewriteRule ^login/?$ login.php [L,QSA]
     RewriteRule ^logout/?$ logout.php [L,QSA]
-    RewriteRule ^(dashboard|madrasah|pendaftar|pengaturan|pengguna|backup)/?$ index.php?page=$1 [L,QSA]
+    RewriteRule ^(dashboard|madrasah|pendaftar|landing|pengaturan|pengguna|backup)/?$ index.php?page=$1 [L,QSA]
     RewriteRule ^(cetak_kartu|cetak_semua_kartu|download_backup|export_pendaftar_excel|laporan_pendaftar)/?$ $1.php [L,QSA]
 </IfModule>
 

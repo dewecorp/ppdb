@@ -648,3 +648,174 @@ function pendaftar_duplicate_message(array $duplicate): string
 
     return 'Data pendaftar yang sama persis sudah ada. Mohon periksa kembali agar tidak terjadi data ganda.';
 }
+
+function landing_section_style_options(): array
+{
+    return [
+        'default' => 'Putih (Standar)',
+        'abu' => 'Abu-abu',
+        'info' => 'Hijau Teal',
+        'fasilitas' => 'Hijau Gradasi',
+        'kontak' => 'Biru Gradasi',
+    ];
+}
+
+function landing_section_builtin_style(string $key): string
+{
+    $map = [
+        'alur' => 'abu',
+        'informasi' => 'info',
+        'syarat' => 'default',
+        'fasilitas' => 'fasilitas',
+        'kontak' => 'kontak',
+    ];
+
+    return $map[$key] ?? 'default';
+}
+
+function landing_section_option_map(): array
+{
+    return [
+        'alur' => 'alur_pendaftaran',
+        'informasi' => 'info_pendaftaran',
+        'syarat' => 'syarat_pendaftaran',
+        'fasilitas' => 'fasilitas_siswa',
+    ];
+}
+
+function landing_sections_ensure_schema(): void
+{
+    global $mysqli;
+
+    if (!isset($mysqli) || !($mysqli instanceof mysqli)) {
+        return;
+    }
+
+    @$mysqli->query("CREATE TABLE IF NOT EXISTS landing_sections (
+        id INT UNSIGNED NOT NULL AUTO_INCREMENT,
+        section_key VARCHAR(50) DEFAULT NULL,
+        title VARCHAR(255) NOT NULL,
+        content MEDIUMTEXT NULL,
+        style VARCHAR(30) NOT NULL DEFAULT 'default',
+        sort_order INT NOT NULL DEFAULT 0,
+        is_active TINYINT(1) NOT NULL DEFAULT 1,
+        created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+        PRIMARY KEY (id),
+        UNIQUE KEY uniq_section_key (section_key),
+        KEY idx_active_order (is_active, sort_order)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+
+    if (get_option('landing_sections_seeded', '0') === '1') {
+        return;
+    }
+
+    $existing = [];
+    $res = @$mysqli->query('SELECT section_key FROM landing_sections WHERE section_key IS NOT NULL');
+    if (!$res) {
+        return;
+    }
+    while ($row = $res->fetch_row()) {
+        $existing[(string)$row[0]] = true;
+    }
+    $res->free();
+
+    $optionMap = landing_section_option_map();
+    $defaults = [
+        ['alur', 'Alur PPDB Online', 1],
+        ['informasi', 'Informasi PPDB Online', 2],
+        ['syarat', 'Syarat Pendaftaran', 3],
+        ['fasilitas', 'Fasilitas Siswa Baru', 4],
+        ['kontak', 'KONTAK KAMI', 5],
+    ];
+
+    $ok = true;
+    foreach ($defaults as $default) {
+        [$key, $title, $order] = $default;
+        if (isset($existing[$key])) {
+            continue;
+        }
+        $content = isset($optionMap[$key]) ? get_option($optionMap[$key], '') : '';
+        $style = landing_section_builtin_style($key);
+        $stmt = $mysqli->prepare('INSERT INTO landing_sections (section_key, title, content, style, sort_order, is_active) VALUES (?, ?, ?, ?, ?, 1)');
+        if (!$stmt) {
+            $ok = false;
+            break;
+        }
+        $stmt->bind_param('ssssi', $key, $title, $content, $style, $order);
+        if (!$stmt->execute()) {
+            $ok = false;
+        }
+        $stmt->close();
+        if (!$ok) {
+            break;
+        }
+    }
+
+    if ($ok) {
+        set_option('landing_sections_seeded', '1');
+    }
+}
+
+function get_landing_sections(bool $onlyActive = false): array
+{
+    global $mysqli;
+
+    $sections = [];
+    if (!isset($mysqli) || !($mysqli instanceof mysqli)) {
+        return $sections;
+    }
+
+    $sql = 'SELECT * FROM landing_sections';
+    if ($onlyActive) {
+        $sql .= ' WHERE is_active = 1';
+    }
+    $sql .= ' ORDER BY sort_order ASC, id ASC';
+
+    $res = @$mysqli->query($sql);
+    if ($res) {
+        while ($row = $res->fetch_assoc()) {
+            $sections[] = $row;
+        }
+        $res->free();
+    }
+
+    return $sections;
+}
+
+function landing_sections_normalize_order(): void
+{
+    global $mysqli;
+
+    $ids = [];
+    if ($res = @$mysqli->query('SELECT id FROM landing_sections ORDER BY sort_order ASC, id ASC')) {
+        while ($row = $res->fetch_row()) {
+            $ids[] = (int)$row[0];
+        }
+        $res->free();
+    }
+    if (empty($ids)) {
+        return;
+    }
+
+    $stmt = $mysqli->prepare('UPDATE landing_sections SET sort_order = ? WHERE id = ?');
+    if (!$stmt) {
+        return;
+    }
+    foreach ($ids as $index => $id) {
+        $order = $index + 1;
+        $stmt->bind_param('ii', $order, $id);
+        $stmt->execute();
+    }
+    $stmt->close();
+}
+
+function landing_section_sync_option(string $key, string $content): void
+{
+    $map = landing_section_option_map();
+    if (isset($map[$key])) {
+        set_option($map[$key], $content);
+    }
+}
+
+landing_sections_ensure_schema();
