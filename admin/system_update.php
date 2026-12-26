@@ -45,10 +45,9 @@ if (session_status() === PHP_SESSION_ACTIVE) {
 }
 
 $appRoot = dirname(__DIR__);
-$stateDir = ppdb_private_path('updater');
 
 try {
-    $result = updater_run($appRoot, $stateDir);
+    $result = updater_run($appRoot);
     $version = isset($result['version']) && preg_match('/^\d{12}$/', (string)$result['version']) === 1
         ? (string)$result['version']
         : date('YmdHi');
@@ -77,13 +76,13 @@ try {
         'deleted' => $deleted,
     ]);
 } catch (UpdaterException $e) {
-    updater_log($stateDir, 'Update failed: ' . $e->getMessage());
+    updater_log('Update failed: ' . $e->getMessage());
     updater_json_response([
         'success' => false,
         'message' => $e->getMessage(),
     ]);
 } catch (Throwable $e) {
-    updater_log($stateDir, 'Unexpected error: ' . $e->getMessage());
+    updater_log('Unexpected error: ' . $e->getMessage());
     updater_json_response([
         'success' => false,
         'message' => 'Terjadi kesalahan saat memproses pembaruan.',

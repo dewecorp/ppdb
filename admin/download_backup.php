@@ -18,7 +18,7 @@ if (!preg_match('/^backup-\d{8}-\d{6}\.sql$/', $file)) {
     http_response_code(400);
     exit('Nama file backup tidak valid.');
 }
-$path = ppdb_private_path('backups/' . $file);
+$path = dirname(__DIR__) . DIRECTORY_SEPARATOR . 'backups' . DIRECTORY_SEPARATOR . $file;
 
 if (!is_file($path)) {
     http_response_code(404);

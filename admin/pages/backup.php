@@ -58,9 +58,13 @@ function generate_backup_sql(mysqli $mysqli): string
     return $sql;
 }
 
-$backupDir = ppdb_private_path('backups');
+$backupDir = dirname(__DIR__, 2) . DIRECTORY_SEPARATOR . 'backups';
 if (!is_dir($backupDir)) {
-    mkdir($backupDir, 0755, true);
+    @mkdir($backupDir, 0755, true);
+}
+$backupHtaccess = $backupDir . DIRECTORY_SEPARATOR . '.htaccess';
+if (is_dir($backupDir) && !is_file($backupHtaccess)) {
+    @file_put_contents($backupHtaccess, "<IfModule mod_authz_core.c>\n    Require all denied\n</IfModule>\n<IfModule !mod_authz_core.c>\n    Deny from all\n</IfModule>\n");
 }
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {

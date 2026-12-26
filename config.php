@@ -1,4 +1,6 @@
 <?php
+define('PPDB_APP', true);
+
 if (session_status() === PHP_SESSION_NONE) {
     session_start();
 }
@@ -30,19 +32,13 @@ function app_version(): string {
     return get_option('app_version', '000000000000');
 }
 
-$db_host = 'localhost';
-$db_user = 'root';
-$db_pass = '';
-$db_name = 'ppdb_2026';
-
-$mysqli = new mysqli($db_host, $db_user, $db_pass, $db_name);
-
-if ($mysqli->connect_errno) {
-    die('Koneksi database gagal: ' . $mysqli->connect_error);
+$databaseConfigFile = __DIR__ . '/database.php';
+if (!is_file($databaseConfigFile)) {
+    error_log('PPDB database config missing: ' . $databaseConfigFile);
+    http_response_code(500);
+    die('Konfigurasi database belum tersedia. Hubungi pengelola sistem.');
 }
-
-$mysqli->set_charset('utf8mb4');
-$mysqli->query("SET time_zone = '+07:00'");
+require_once $databaseConfigFile;
 
 function base_url(string $path = ''): string
 {
@@ -258,20 +254,6 @@ function mask_sensitive($value, int $visibleStart = 3, int $visibleEnd = 2): str
     }
 
     return substr($value, 0, $visibleStart) . str_repeat('*', $length - $visibleStart - $visibleEnd) . substr($value, -$visibleEnd);
-}
-
-function ppdb_private_path(string $path = ''): string
-{
-    $base = dirname(__DIR__) . DIRECTORY_SEPARATOR . 'ppdb_2026_private';
-    if (!is_dir($base)) {
-        @mkdir($base, 0755, true);
-    }
-    $denyFile = $base . DIRECTORY_SEPARATOR . '.htaccess';
-    if (!is_file($denyFile)) {
-        @file_put_contents($denyFile, "Require all denied\nDeny from all\n");
-    }
-
-    return $path === '' ? $base : $base . DIRECTORY_SEPARATOR . ltrim($path, '/\\');
 }
 
 function is_logged_in(): bool
