@@ -27,7 +27,7 @@ if (!headers_sent()) {
 
 // APP_VERSION dibaca dari database, hanya berubah saat update berhasil
 function app_version(): string {
-    return get_option('app_version', '00000000000000');
+    return get_option('app_version', '000000000000');
 }
 
 $db_host = 'localhost';

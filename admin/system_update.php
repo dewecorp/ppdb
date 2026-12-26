@@ -49,7 +49,9 @@ $stateDir = ppdb_private_path('updater');
 
 try {
     $result = updater_run($appRoot, $stateDir);
-    $version = substr((string)$result['version'], 0, 12);
+    $version = isset($result['version']) && preg_match('/^\d{12}$/', (string)$result['version']) === 1
+        ? (string)$result['version']
+        : date('YmdHi');
     $written = (int)$result['written'];
     $deleted = (int)$result['deleted'];
 

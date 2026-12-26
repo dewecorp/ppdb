@@ -524,11 +524,13 @@ function updater_run(string $appRoot, string $stateDir): array
         }
 
         if (count($ops) === 0) {
-            updater_write_state($stateDir, $commitSha, array_map(function ($fileInfo) {
+            $version = date('YmdHi');
+            updater_write_state($stateDir, $version, array_map(function ($fileInfo) {
                 return $fileInfo['sha'];
-            }, $remoteFiles));
+            }, $remoteFiles), ['commit' => $commitSha]);
             return [
-                'version' => $commitSha,
+                'version' => $version,
+                'commit' => $commitSha,
                 'written' => 0,
                 'deleted' => 0,
                 'total_files' => count($remoteFiles),
@@ -599,9 +601,10 @@ function updater_run(string $appRoot, string $stateDir): array
                 }
             }
 
-            updater_write_state($stateDir, $commitSha, array_map(function ($fileInfo) {
+            $version = date('YmdHi');
+            updater_write_state($stateDir, $version, array_map(function ($fileInfo) {
                 return $fileInfo['sha'];
-            }, $remoteFiles));
+            }, $remoteFiles), ['commit' => $commitSha]);
         } catch (Throwable $applyError) {
             $rollbackFailed = false;
             foreach ($ops as $index => $op) {
@@ -637,7 +640,8 @@ function updater_run(string $appRoot, string $stateDir): array
         updater_prune_backups($backupsDir, $backupDir);
 
         return [
-            'version' => $commitSha,
+            'version' => $version,
+            'commit' => $commitSha,
             'written' => $written,
             'deleted' => $deleted,
             'total_files' => count($remoteFiles),
