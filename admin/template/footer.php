@@ -325,11 +325,23 @@ $csrf_token_value = function_exists('csrf_token') ? csrf_token() : '';
             });
 
             if ($('#tablePendaftar').length) {
-                $('#tablePendaftar').DataTable({
-                    responsive: true,
+                var pendaftarNoSort = [];
+                $('#tablePendaftar thead th').each(function (index) {
+                    if ($(this).hasClass('pendaftar-col-check') || $(this).hasClass('pendaftar-col-expand') || $(this).hasClass('pendaftar-col-aksi')) {
+                        pendaftarNoSort.push(index);
+                    }
+                });
+
+                var pendaftarTable = $('#tablePendaftar').DataTable({
+                    responsive: false,
+                    autoWidth: false,
+                    order: [],
                     pageLength: 25,
                     lengthMenu: [[5, 10, 25, 50, 100, -1], [5, 10, 25, 50, 100, 'Semua']],
-                    dom: '<"row align-items-center mb-3"<"col-md-4"l><"col-md-4"B><"col-md-4"f>>rt<"row align-items-center mt-3"<"col-md-6"i><"col-md-6"p>>',
+                    dom: '<"pendaftar-toolbar"<"pendaftar-toolbar-left"lB><"pendaftar-toolbar-right"f>>rt<"pendaftar-footer"<"pendaftar-footer-info"i><"pendaftar-footer-pages"p>>',
+                    columnDefs: [
+                        { orderable: false, targets: pendaftarNoSort }
+                    ],
                     buttons: [
                         {
                             extend: 'excelHtml5',
@@ -359,6 +371,55 @@ $csrf_token_value = function_exists('csrf_token') ? csrf_token() : '';
                             }
                         }
                     ]
+                });
+
+                $('#tablePendaftar').on('click', '.btn-expand-pendaftar', function () {
+                    var $btn = $(this);
+                    var $tr = $btn.closest('tr');
+                    var row = pendaftarTable.row($tr);
+
+                    if (row.child.isShown()) {
+                        row.child.hide();
+                        $tr.removeClass('pendaftar-detail-shown');
+                        $btn.html('+').attr('aria-expanded', 'false').attr('title', 'Buka detail');
+                        return;
+                    }
+
+                    var $grid = $('<div class="pendaftar-detail-grid"></div>');
+                    var detailCells = $tr.find('td.pendaftar-extra').get();
+                    $tr.find('td.pendaftar-col-jk, td.pendaftar-col-reg, td.pendaftar-col-status').each(function () {
+                        if ($(this).is(':hidden')) {
+                            detailCells.push(this);
+                        }
+                    });
+                    detailCells.sort(function (a, b) {
+                        return $(a).index() - $(b).index();
+                    });
+
+                    $(detailCells).each(function () {
+                        var cellIndex = $(this).index();
+                        var label = $('#tablePendaftar thead th').eq(cellIndex).text().trim();
+                        var value = $(this).text().trim() || '-';
+                        var $item = $('<div class="pendaftar-detail-item"></div>');
+                        $('<span class="pendaftar-detail-label"></span>').text(label || 'Detail').appendTo($item);
+                        $('<span class="pendaftar-detail-value"></span>').text(value).appendTo($item);
+                        $grid.append($item);
+                    });
+
+                    row.child($grid).show();
+                    $tr.next('tr').addClass('pendaftar-detail-row');
+                    $tr.addClass('pendaftar-detail-shown');
+                    $btn.html('&minus;').attr('aria-expanded', 'true').attr('title', 'Tutup detail');
+                });
+
+                pendaftarTable.on('draw', function () {
+                    pendaftarTable.rows().every(function () {
+                        if (this.child.isShown()) {
+                            this.child.hide();
+                        }
+                    });
+                    $('#tablePendaftar tbody tr.pendaftar-detail-shown').removeClass('pendaftar-detail-shown');
+                    $('#tablePendaftar tbody .btn-expand-pendaftar').html('+').attr('aria-expanded', 'false').attr('title', 'Buka detail');
                 });
             }
 

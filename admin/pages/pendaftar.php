@@ -350,64 +350,52 @@ if ($result = $mysqli->query('SELECT * FROM pendaftar ORDER BY created_at DESC')
                         <thead>
                             <tr>
                                 <?php if ($is_admin_user): ?>
-                                <th><input type="checkbox" id="checkAll"></th>
+                                <th class="pendaftar-col-check"><input type="checkbox" id="checkAll" aria-label="Pilih semua"></th>
                                 <?php endif; ?>
-                                <th>No</th>
-                                <th>No Pendaftaran</th>
-                                <th>Nama Pendaftar</th>
-                                <th>Jenis Kelamin</th>
-                                <th>Tempat, Tgl Lahir</th>
-                                <th>NIK</th>
-                                <th>KK</th>
-                                <th>Alamat</th>
-                                <th>Status Keluarga</th>
-                                <th>Anak Ke/Jml Saudara</th>
-                                <th>Asal TK/RA</th>
-                                <th>Nama Ayah</th>
-                                <th>Pekerjaan Ayah</th>
-                                <th>Nama Ibu</th>
-                                <th>Pekerjaan Ibu</th>
-                                <th>Nama Wali</th>
-                                <th>Pekerjaan Wali</th>
-                                <th>Email</th>
-                                <th>No HP</th>
-                                <th>KIP</th>
-                                <th>PKH</th>
-                                <th>Status Daftar</th>
-                                <th>Aksi</th>
+                                <th class="pendaftar-col-expand" aria-label="Detail"></th>
+                                <th class="pendaftar-col-no">No</th>
+                                <th class="pendaftar-col-reg">No Pendaftaran</th>
+                                <th class="pendaftar-col-nama">Nama Pendaftar</th>
+                                <th class="pendaftar-col-jk">Jenis Kelamin</th>
+                                <th class="pendaftar-col-status">Status Daftar</th>
+                                <th class="pendaftar-extra">Tempat, Tgl Lahir</th>
+                                <th class="pendaftar-extra">NIK</th>
+                                <th class="pendaftar-extra">KK</th>
+                                <th class="pendaftar-extra">Alamat</th>
+                                <th class="pendaftar-extra">Status Keluarga</th>
+                                <th class="pendaftar-extra">Anak Ke / Jml Saudara</th>
+                                <th class="pendaftar-extra">Asal TK / RA</th>
+                                <th class="pendaftar-extra">Nama Ayah</th>
+                                <th class="pendaftar-extra">Pekerjaan Ayah</th>
+                                <th class="pendaftar-extra">Nama Ibu</th>
+                                <th class="pendaftar-extra">Pekerjaan Ibu</th>
+                                <th class="pendaftar-extra">Nama Wali</th>
+                                <th class="pendaftar-extra">Pekerjaan Wali</th>
+                                <th class="pendaftar-extra">Email</th>
+                                <th class="pendaftar-extra">No HP</th>
+                                <th class="pendaftar-extra">KIP</th>
+                                <th class="pendaftar-extra">PKH</th>
+                                <th class="pendaftar-col-aksi">Aksi</th>
                             </tr>
                         </thead>
                         <tbody>
                             <?php $no = 1; foreach ($pendaftar as $row): ?>
                             <tr>
                                 <?php if ($is_admin_user): ?>
-                                <td>
+                                <td class="pendaftar-col-check">
                                     <input type="checkbox" name="ids[]" value="<?= (int)$row['id']; ?>"
-                                        class="check-item">
+                                        class="check-item" aria-label="Pilih pendaftar <?= esc($row['nama_lengkap']); ?>">
                                 </td>
                                 <?php endif; ?>
-                                <td><?= $no++; ?></td>
-                                <td><?= esc($row['no_pendaftaran']); ?></td>
-                                <td><?= esc($row['nama_lengkap']); ?></td>
-                                <td><?= esc($row['jenis_kelamin']); ?></td>
-                                <td><?= esc($row['tempat_lahir']); ?>, <?= esc(format_tanggal($row['tanggal_lahir'])); ?></td>
-                                <td><?= esc($row['nik']); ?></td>
-                                <td><?= esc($row['kk']); ?></td>
-                                <td><?= esc($row['alamat']); ?></td>
-                                <td><?= esc($row['status_keluarga']); ?></td>
-                                <td><?= esc((string)$row['anak_ke']); ?> / <?= esc((string)$row['jumlah_saudara']); ?></td>
-                                <td><?= esc($row['asal_tk']); ?></td>
-                                <td><?= esc($row['nama_ayah']); ?></td>
-                                <td><?= esc($row['pekerjaan_ayah']); ?></td>
-                                <td><?= esc($row['nama_ibu']); ?></td>
-                                <td><?= esc($row['pekerjaan_ibu']); ?></td>
-                                <td><?= esc($row['nama_wali']); ?></td>
-                                <td><?= esc($row['pekerjaan_wali']); ?></td>
-                                <td><?= esc($row['email']); ?></td>
-                                <td><?= esc($row['hp']); ?></td>
-                                <td><?= esc($row['kip']); ?></td>
-                                <td><?= esc($row['pkh']); ?></td>
-                                <td>
+                                <td class="pendaftar-col-expand">
+                                    <button type="button" class="btn btn-sm btn-outline-primary btn-expand-pendaftar"
+                                        aria-expanded="false" aria-label="Buka detail pendaftar" title="Buka detail">+</button>
+                                </td>
+                                <td class="pendaftar-col-no"><?= $no++; ?></td>
+                                <td class="pendaftar-col-reg" title="<?= esc($row['no_pendaftaran']); ?>"><?= esc($row['no_pendaftaran']); ?></td>
+                                <td class="pendaftar-col-nama" title="<?= esc($row['nama_lengkap']); ?>"><?= esc($row['nama_lengkap']); ?></td>
+                                <td class="pendaftar-col-jk"><?= esc($row['jenis_kelamin']); ?></td>
+                                <td class="pendaftar-col-status">
                                     <?php if ($row['status_daftar'] === 'diterima'): ?>
                                     <span class="badge badge-success">Diterima</span>
                                     <?php elseif ($row['status_daftar'] === 'ditolak'): ?>
@@ -416,7 +404,24 @@ if ($result = $mysqli->query('SELECT * FROM pendaftar ORDER BY created_at DESC')
                                     <span class="badge badge-warning">Proses</span>
                                     <?php endif; ?>
                                 </td>
-                                <td>
+                                <td class="pendaftar-extra"><?= esc($row['tempat_lahir']); ?>, <?= esc(format_tanggal($row['tanggal_lahir'])); ?></td>
+                                <td class="pendaftar-extra"><?= esc($row['nik']); ?></td>
+                                <td class="pendaftar-extra"><?= esc($row['kk']); ?></td>
+                                <td class="pendaftar-extra"><?= esc($row['alamat']); ?></td>
+                                <td class="pendaftar-extra"><?= esc($row['status_keluarga']); ?></td>
+                                <td class="pendaftar-extra"><?= esc((string)$row['anak_ke']); ?> / <?= esc((string)$row['jumlah_saudara']); ?></td>
+                                <td class="pendaftar-extra"><?= esc($row['asal_tk']); ?></td>
+                                <td class="pendaftar-extra"><?= esc($row['nama_ayah']); ?></td>
+                                <td class="pendaftar-extra"><?= esc($row['pekerjaan_ayah']); ?></td>
+                                <td class="pendaftar-extra"><?= esc($row['nama_ibu']); ?></td>
+                                <td class="pendaftar-extra"><?= esc($row['pekerjaan_ibu']); ?></td>
+                                <td class="pendaftar-extra"><?= esc($row['nama_wali']); ?></td>
+                                <td class="pendaftar-extra"><?= esc($row['pekerjaan_wali']); ?></td>
+                                <td class="pendaftar-extra"><?= esc($row['email']); ?></td>
+                                <td class="pendaftar-extra"><?= esc($row['hp']); ?></td>
+                                <td class="pendaftar-extra"><?= esc($row['kip']); ?></td>
+                                <td class="pendaftar-extra"><?= esc($row['pkh']); ?></td>
+                                <td class="pendaftar-col-aksi">
                                     <?php $rowJson = htmlspecialchars(json_encode($row, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP), ENT_QUOTES, 'UTF-8'); ?>
                                     <button type="button" class="btn btn-sm btn-warning btn-edit-pendaftar mb-1"
                                         data-pendaftar="<?= $rowJson; ?>" data-toggle="modal" data-target="#modalEditPendaftar">
@@ -454,70 +459,276 @@ if ($result = $mysqli->query('SELECT * FROM pendaftar ORDER BY created_at DESC')
 
 <style>
     #tablePendaftar {
+        width: 100% !important;
+        table-layout: fixed;
         font-size: 0.78rem;
-        table-layout: auto;
     }
 
     .pendaftar-table-wrap {
+        width: 100%;
+        max-width: 100%;
         max-height: none;
-        overflow-x: auto;
+        overflow-x: hidden !important;
         overflow-y: visible;
+    }
+
+    #tablePendaftar .pendaftar-extra {
+        display: none !important;
     }
 
     #tablePendaftar thead th {
         text-align: center;
         vertical-align: middle;
-        white-space: nowrap;
-        padding-top: 0.55rem;
-        padding-bottom: 0.55rem;
+        padding: 0.5rem 0.35rem;
+        font-size: 0.75rem;
+        white-space: normal;
+        word-break: normal;
+        overflow-wrap: normal;
+        line-height: 1.2;
+    }
+
+    #tablePendaftar thead th.sorting,
+    #tablePendaftar thead th.sorting_asc,
+    #tablePendaftar thead th.sorting_desc {
+        padding-right: 1.2rem;
+        cursor: pointer;
+    }
+
+    #tablePendaftar thead th.sorting::before,
+    #tablePendaftar thead th.sorting::after {
+        right: 4px;
+        opacity: 0 !important;
+    }
+
+    #tablePendaftar thead th.sorting:not(.sorting_asc):not(.sorting_desc):hover::before,
+    #tablePendaftar thead th.sorting:not(.sorting_asc):not(.sorting_desc):hover::after {
+        opacity: 0.35 !important;
+    }
+
+    #tablePendaftar thead th.sorting_asc::before,
+    #tablePendaftar thead th.sorting_desc::after {
+        opacity: 1 !important;
+    }
+
+    #tablePendaftar thead th.sorting_asc::after,
+    #tablePendaftar thead th.sorting_desc::before {
+        opacity: 0 !important;
+    }
+
+    #tablePendaftar thead th.sorting_disabled::before,
+    #tablePendaftar thead th.sorting_disabled::after {
+        content: none !important;
+        display: none !important;
     }
 
     #tablePendaftar tbody td {
         vertical-align: middle;
-        padding-top: 0.45rem;
-        padding-bottom: 0.45rem;
+        padding: 0.45rem 0.4rem;
         line-height: 1.25;
+        white-space: normal;
+        word-break: break-word;
+        text-align: center;
+    }
+
+    #tablePendaftar .pendaftar-col-check { width: 32px; }
+    #tablePendaftar .pendaftar-col-expand { width: 34px; }
+    #tablePendaftar .pendaftar-col-no { width: 34px; }
+    #tablePendaftar .pendaftar-col-reg { width: 100px; }
+    #tablePendaftar .pendaftar-col-jk { width: 78px; }
+    #tablePendaftar .pendaftar-col-status { width: 74px; }
+    #tablePendaftar .pendaftar-col-aksi { width: 150px; }
+
+    #tablePendaftar th,
+    #tablePendaftar td {
+        box-sizing: border-box;
+    }
+
+    #tablePendaftar td.pendaftar-col-no,
+    #tablePendaftar td.pendaftar-col-reg,
+    #tablePendaftar td.pendaftar-col-jk,
+    #tablePendaftar td.pendaftar-col-status {
         white-space: nowrap;
     }
 
-    #tablePendaftar th:nth-child(<?= $is_admin_user ? 9 : 8; ?>),
-    #tablePendaftar td:nth-child(<?= $is_admin_user ? 9 : 8; ?>) {
-        max-width: 260px;
-        min-width: 180px;
+    #tablePendaftar td.pendaftar-col-reg,
+    #tablePendaftar td.pendaftar-col-nama {
         overflow: hidden;
         text-overflow: ellipsis;
-    }
-
-    #tablePendaftar td:last-child {
-        min-width: 230px;
         white-space: nowrap;
     }
 
-    #tablePendaftar .btn {
-        font-size: 0.72rem;
-        padding: 0.2rem 0.38rem;
+    #tablePendaftar td.pendaftar-col-nama {
+        text-align: left;
+        font-weight: 600;
+    }
+
+    #tablePendaftar .btn-expand-pendaftar {
+        width: 26px;
+        height: 26px;
+        padding: 0;
+        font-size: 0.95rem;
+        font-weight: 800;
+        line-height: 1;
+        border-radius: 50%;
+    }
+
+    #tablePendaftar .pendaftar-col-aksi {
+        white-space: normal;
+    }
+
+    #tablePendaftar .pendaftar-col-aksi .btn {
+        font-size: 0.68rem;
+        padding: 0.16rem 0.32rem;
+        margin: 0.08rem 0.04rem;
+    }
+
+    #tablePendaftar tbody tr.pendaftar-detail-row > td {
+        padding: 0.7rem 0.8rem !important;
+        background: #f8f9fc;
+        text-align: left !important;
+        white-space: normal !important;
+    }
+
+    #tablePendaftar tbody tr.pendaftar-detail-row > td::before {
+        display: none !important;
+    }
+
+    .pendaftar-detail-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+        gap: 0.55rem 1rem;
+        max-width: 100%;
+    }
+
+    .pendaftar-detail-item {
+        min-width: 0;
+        padding-bottom: 0.35rem;
+        border-bottom: 1px dashed #d1d3e2;
+    }
+
+    .pendaftar-detail-label {
+        display: block;
+        margin-bottom: 0.1rem;
+        color: #6e707e !important;
+        font-size: 0.68rem;
+        font-weight: 700;
+        letter-spacing: 0.02em;
+        text-transform: uppercase;
+    }
+
+    .pendaftar-detail-value {
+        display: block;
+        color: #000 !important;
+        font-size: 0.78rem;
+        white-space: pre-wrap;
+        overflow-wrap: anywhere;
+    }
+
+    #tablePendaftar_wrapper .pendaftar-toolbar,
+    #tablePendaftar_wrapper .pendaftar-footer {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.35rem 0.75rem;
+        min-width: 0;
+        max-width: 100%;
+    }
+
+    #tablePendaftar_wrapper .pendaftar-toolbar { margin-bottom: 0.65rem; }
+    #tablePendaftar_wrapper .pendaftar-footer { margin-top: 0.65rem; }
+
+    #tablePendaftar_wrapper .pendaftar-toolbar-left,
+    #tablePendaftar_wrapper .pendaftar-toolbar-right,
+    #tablePendaftar_wrapper .pendaftar-footer-info,
+    #tablePendaftar_wrapper .pendaftar-footer-pages {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0.3rem 0.5rem;
+        min-width: 0;
+        max-width: 100%;
     }
 
     #tablePendaftar_wrapper .dataTables_length,
     #tablePendaftar_wrapper .dt-buttons,
-    #tablePendaftar_wrapper .dataTables_filter {
-        margin-bottom: 0.5rem;
+    #tablePendaftar_wrapper .dataTables_filter,
+    #tablePendaftar_wrapper .dataTables_info,
+    #tablePendaftar_wrapper .dataTables_paginate {
+        float: none !important;
+        margin: 0;
+        padding: 0;
     }
 
-    #tablePendaftar_wrapper .dataTables_length label,
-    #tablePendaftar_wrapper .dataTables_filter label {
-        margin-bottom: 0;
+    #tablePendaftar_wrapper .dataTables_filter { text-align: left; }
+
+    #tablePendaftar_wrapper .dataTables_filter label,
+    #tablePendaftar_wrapper .dataTables_length label {
+        display: flex;
+        align-items: center;
+        gap: 0.3rem;
+        margin: 0;
+        white-space: nowrap;
     }
 
-    #tablePendaftar_wrapper .dataTables_filter {
-        text-align: right;
+    #tablePendaftar_wrapper .dataTables_filter input {
+        width: 150px;
+        max-width: 100%;
+        margin-left: 0;
+    }
+
+    #tablePendaftar_wrapper .dataTables_length select { width: auto; }
+
+    #tablePendaftar_wrapper .dt-buttons {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.25rem;
+    }
+
+    #tablePendaftar_wrapper .dt-buttons .btn { margin: 0; }
+
+    #tablePendaftar_wrapper .dataTables_info { white-space: normal; }
+
+    #tablePendaftar_wrapper .dataTables_paginate ul.pagination {
+        margin: 0;
+        flex-wrap: wrap;
+    }
+
+    @media (max-width: 991.98px) {
+        #tablePendaftar .pendaftar-col-no,
+        #tablePendaftar .pendaftar-col-jk {
+            display: none !important;
+        }
+
+        #tablePendaftar .pendaftar-col-reg { width: 100px; }
+        #tablePendaftar .pendaftar-col-aksi { width: 120px; }
     }
 
     @media (max-width: 767.98px) {
-        #tablePendaftar_wrapper .dataTables_length,
-        #tablePendaftar_wrapper .dt-buttons,
-        #tablePendaftar_wrapper .dataTables_filter {
-            text-align: left;
+        #tablePendaftar thead th,
+        #tablePendaftar tbody td {
+            padding-left: 0.25rem;
+            padding-right: 0.25rem;
+        }
+
+        #tablePendaftar .pendaftar-col-status { width: 68px; }
+        #tablePendaftar .pendaftar-col-aksi { width: 108px; }
+    }
+
+    @media (max-width: 575.98px) {
+        #tablePendaftar .pendaftar-col-reg,
+        #tablePendaftar .pendaftar-col-status {
+            display: none !important;
+        }
+
+        #tablePendaftar .pendaftar-col-check { width: 30px; }
+        #tablePendaftar .pendaftar-col-expand { width: 32px; }
+        #tablePendaftar .pendaftar-col-aksi { width: 98px; }
+
+        #tablePendaftar_wrapper .dataTables_filter input { width: 130px; }
+
+        .pendaftar-detail-grid {
+            grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
         }
     }
 </style>
