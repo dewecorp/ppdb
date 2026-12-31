@@ -8,6 +8,7 @@ $landing_redirect = function () use ($landing_admin_url) {
 };
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    require_valid_csrf($landing_admin_url);
     $aksi = isset($_POST['aksi']) ? (string)$_POST['aksi'] : '';
     $styles = landing_section_style_options();
 
@@ -451,6 +452,7 @@ HTML,
                                     </button>
 
                                     <form method="post" class="d-inline">
+                                        <?= csrf_input(); ?>
                                         <input type="hidden" name="aksi" value="toggle">
                                         <input type="hidden" name="id" value="<?= $sectionId; ?>">
                                         <button type="submit" class="btn btn-sm btn-<?= $isActive ? 'secondary' : 'success'; ?>"
@@ -461,6 +463,7 @@ HTML,
                                     </form>
 
                                     <form method="post" class="d-inline">
+                                        <?= csrf_input(); ?>
                                         <input type="hidden" name="aksi" value="naik">
                                         <input type="hidden" name="id" value="<?= $sectionId; ?>">
                                         <button type="submit" class="btn btn-sm btn-light border" title="Naikkan urutan"
@@ -470,6 +473,7 @@ HTML,
                                     </form>
 
                                     <form method="post" class="d-inline">
+                                        <?= csrf_input(); ?>
                                         <input type="hidden" name="aksi" value="turun">
                                         <input type="hidden" name="id" value="<?= $sectionId; ?>">
                                         <button type="submit" class="btn btn-sm btn-light border" title="Turunkan urutan"
@@ -479,6 +483,7 @@ HTML,
                                     </form>
 
                                     <form method="post" class="d-inline form-hapus-section">
+                                        <?= csrf_input(); ?>
                                         <input type="hidden" name="aksi" value="hapus">
                                         <input type="hidden" name="id" value="<?= $sectionId; ?>">
                                         <button type="button" class="btn btn-sm btn-danger btn-hapus-section"
@@ -509,6 +514,7 @@ HTML,
                 </button>
             </div>
             <form method="post" action="<?= esc($landing_admin_url); ?>">
+                <?= csrf_input(); ?>
                 <input type="hidden" name="aksi" value="tambah">
                 <div class="modal-body">
                     <div class="form-group">
@@ -562,6 +568,7 @@ HTML,
                 </button>
             </div>
             <form method="post" action="<?= esc($landing_admin_url); ?>">
+                <?= csrf_input(); ?>
                 <input type="hidden" name="aksi" value="edit">
                 <input type="hidden" name="id" id="edit_section_id" value="">
                 <div class="modal-body">

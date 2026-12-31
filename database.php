@@ -4,11 +4,19 @@ if (!defined('PPDB_APP')) {
     exit('Akses langsung tidak diizinkan.');
 }
 
-// Konfigurasi database khusus server/hosting. File ini tidak ikut diperbarui otomatis.
-$db_host = 'localhost';
-$db_user = 'root';
-$db_pass = '';
-$db_name = 'ppdb_2026';
+# Konfigurasi database: pakai environment variable (PPDB_DB_*) atau
+# file database.local.php yang tidak ikut repository.
+$localConfigFile = __DIR__ . '/database.local.php';
+if (is_file($localConfigFile)) {
+    require $localConfigFile;
+}
+
+// Fallback khusus pengembangan lokal (Laragon). Di server produksi, set
+// PPDB_DB_HOST / PPDB_DB_USER / PPDB_DB_PASS / PPDB_DB_NAME.
+$db_host = $db_host ?? 'localhost';
+$db_user = $db_user ?? 'root';
+$db_pass = $db_pass ?? '';
+$db_name = $db_name ?? 'ppdb_2026';
 
 // Opsional: environment variable menimpa nilai di atas.
 $envHost = getenv('PPDB_DB_HOST');

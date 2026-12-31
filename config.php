@@ -2,6 +2,14 @@
 define('PPDB_APP', true);
 
 if (session_status() === PHP_SESSION_NONE) {
+    $isHttps = !empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off';
+    session_set_cookie_params([
+        'lifetime' => 0,
+        'path' => '/',
+        'secure' => $isHttps,
+        'httponly' => true,
+        'samesite' => 'Lax',
+    ]);
     session_start();
 }
 
@@ -25,6 +33,10 @@ if (!headers_sent()) {
         . "frame-ancestors 'self'; "
         . "base-uri 'self'";
     header('Content-Security-Policy: ' . $csp);
+
+    header('X-Content-Type-Options: nosniff');
+    header('Referrer-Policy: strict-origin-when-cross-origin');
+    header('Permissions-Policy: geolocation=(), microphone=(), camera=(), payment=()');
 }
 
 // APP_VERSION dibaca dari database, hanya berubah saat update berhasil
@@ -73,6 +85,15 @@ function base_url(string $path = ''): string
     INDEX (user_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4');
 @$mysqli->query('DELETE FROM activity_logs WHERE created_at < (NOW() - INTERVAL 1 DAY)');
+// Login rate limit table: prune entries older than 1 hour
+@$mysqli->query('CREATE TABLE IF NOT EXISTS login_attempts (
+    id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    ip VARCHAR(45) NOT NULL,
+    username VARCHAR(100) NOT NULL,
+    attempted_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    INDEX idx_ip_user_time (ip, username, attempted_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4');
+@$mysqli->query('DELETE FROM login_attempts WHERE attempted_at < (NOW() - INTERVAL 1 HOUR)');
 // Ensure schema adjustments: drop obsolete columns if exist
 if ($chk = @$mysqli->prepare("SELECT COUNT(*) FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'pendaftar' AND COLUMN_NAME = 'akte'")) {
     @$chk->execute();
@@ -110,6 +131,90 @@ function esc($value): string
         return htmlspecialchars((string)$value, ENT_QUOTES, 'UTF-8');
     }
     return '';
+}
+
+function sanitize_landing_html(string $html): string
+{
+    if (trim($html) === '') {
+        return '';
+    }
+
+    $doc = new DOMDocument('1.0', 'UTF-8');
+    $prev = libxml_use_internal_errors(true);
+    $doc->loadHTML(
+        '<?xml encoding="UTF-8"><div id="__landing_root">' . $html . '</div>',
+        LIBXML_HTML_NOIMPLIED | LIBXML_HTML_NODEFDTD
+    );
+    libxml_clear_errors();
+    libxml_use_internal_errors($prev);
+
+    $root = null;
+    foreach ($doc->getElementsByTagName('*') as $el) {
+        if ($el->getAttribute('id') === '__landing_root') {
+            $root = $el;
+            break;
+        }
+    }
+    if ($root === null) {
+        return esc($html);
+    }
+
+    $allowedTags = ['p', 'br', 'strong', 'b', 'em', 'i', 'u', 'ul', 'ol', 'li', 'a',
+        'h2', 'h3', 'h4', 'table', 'thead', 'tbody', 'tr', 'th', 'td', 'div', 'span',
+        'blockquote', 'hr', 'img', 'figure', 'figcaption'];
+    $keepAttrs = ['class', 'href', 'src', 'alt', 'title', 'target', 'rel',
+        'colspan', 'rowspan', 'width', 'height'];
+
+    $walk = function (DOMNode $node) use (&$walk, $allowedTags, $keepAttrs) {
+        foreach (iterator_to_array($node->childNodes) as $child) {
+            if ($child instanceof DOMComment) {
+                $node->removeChild($child);
+                continue;
+            }
+            if (!($child instanceof DOMElement)) {
+                continue;
+            }
+            $tag = strtolower($child->tagName);
+            if ($tag === 'script' || $tag === 'style') {
+                $node->removeChild($child);
+                continue;
+            }
+            if (!in_array($tag, $allowedTags, true)) {
+                $walk($child);
+                while ($child->firstChild) {
+                    $node->insertBefore($child->firstChild, $child);
+                }
+                $node->removeChild($child);
+                continue;
+            }
+            foreach (iterator_to_array($child->attributes) as $attr) {
+                $name = strtolower($attr->name);
+                if (!in_array($name, $keepAttrs, true)) {
+                    $child->removeAttribute($attr->name);
+                    continue;
+                }
+                if ($name === 'href' || $name === 'src') {
+                    $url = trim((string)$attr->value);
+                    $scheme = '';
+                    if (preg_match('/^([a-z][a-z0-9+.-]*):/i', $url, $m)) {
+                        $scheme = strtolower($m[1]);
+                    }
+                    if ($scheme !== '' && !in_array($scheme, ['http', 'https', 'mailto', 'tel'], true)) {
+                        $child->removeAttribute($attr->name);
+                    }
+                }
+            }
+            $walk($child);
+        }
+    };
+    $walk($root);
+
+    $out = '';
+    foreach ($root->childNodes as $child) {
+        $out .= $doc->saveHTML($child);
+    }
+
+    return $out;
 }
 
 function user_initials(string $name): string

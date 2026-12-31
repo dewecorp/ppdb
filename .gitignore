@@ -7,6 +7,9 @@ backups/*.sql
 backups/*.zip
 !backups/.htaccess
 
+# Konfigurasi database lokal (jangan di-commit)
+database.local.php
+
 # Local agent/tool metadata
 .agents/
 .qoder/

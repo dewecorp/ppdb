@@ -509,7 +509,7 @@ $error_message = flash('error');
             $sectionClass .= ' section-kontak text-white';
         }
         $sectionTitle = (string)$section['title'];
-        $sectionContent = (string)($section['content'] ?? '');
+        $sectionContent = sanitize_landing_html((string)($section['content'] ?? ''));
     ?>
     <section id="<?= esc($sectionId); ?>" class="<?= esc($sectionClass); ?>"<?= $sectionInlineStyle; ?>>
         <div class="container" style="position: relative; z-index: 1;">

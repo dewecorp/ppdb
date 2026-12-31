@@ -48,6 +48,24 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $username = isset($_POST['username']) ? trim($_POST['username']) : '';
     $password = isset($_POST['password']) ? (string)$_POST['password'] : '';
 
+    // Rate limit: max 5 failed attempts per 15 minutes per IP + username
+    $clientIp = (string)($_SERVER['REMOTE_ADDR'] ?? '');
+    $userKey = strtolower($username);
+    $failCount = 0;
+    if ($stmtRate = $mysqli->prepare('SELECT COUNT(*) FROM login_attempts WHERE ip = ? AND username = ? AND attempted_at >= (NOW() - INTERVAL 15 MINUTE)')) {
+        $stmtRate->bind_param('ss', $clientIp, $userKey);
+        $stmtRate->execute();
+        $stmtRate->bind_result($failCount);
+        $stmtRate->fetch();
+        $stmtRate->close();
+        $failCount = (int)$failCount;
+    }
+    if ($failCount >= 5) {
+        flash('error', 'Terlalu banyak percobaan login. Coba lagi dalam 15 menit.');
+        header('Location: ' . base_url('admin/login'));
+        exit;
+    }
+
     $stmt = $mysqli->prepare('SELECT id, username, password FROM users WHERE username = ? LIMIT 1');
     if ($stmt) {
         $stmt->bind_param('s', $username);
@@ -55,6 +73,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $result = $stmt->get_result();
         if ($user = $result->fetch_assoc()) {
             if (password_verify($password, $user['password'])) {
+                if ($stmtDel = $mysqli->prepare('DELETE FROM login_attempts WHERE ip = ? AND username = ?')) {
+                    $stmtDel->bind_param('ss', $clientIp, $userKey);
+                    $stmtDel->execute();
+                    $stmtDel->close();
+                }
+                session_regenerate_id(true);
                 $_SESSION['user_id'] = (int)$user['id'];
                 log_activity('login', 'Login oleh ' . $user['username'], (int)$user['id']);
                 $_SESSION['login_success'] = 'Selamat datang, ' . $user['username'] . '! Anda berhasil login.';
@@ -63,6 +87,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
         }
         $stmt->close();
+    }
+
+    if ($stmtIns = $mysqli->prepare('INSERT INTO login_attempts (ip, username) VALUES (?, ?)')) {
+        $stmtIns->bind_param('ss', $clientIp, $userKey);
+        $stmtIns->execute();
+        $stmtIns->close();
     }
 
     flash('error', 'Username atau password salah.');
