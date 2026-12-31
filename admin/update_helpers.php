@@ -309,6 +309,10 @@ function updater_is_allowed_path(string $path): bool
     if ($basename === '.htaccess') {
         return true;
     }
+    // File tersembunyi lain (.user.ini, .env, dll.) tidak boleh ditulis updater.
+    if ($basename !== '' && $basename[0] === '.') {
+        return false;
+    }
 
     $extension = strtolower((string)pathinfo($basename, PATHINFO_EXTENSION));
     $allowedExtensions = [
@@ -318,6 +322,48 @@ function updater_is_allowed_path(string $path): bool
     ];
 
     return in_array($extension, $allowedExtensions, true);
+}
+
+function updater_scan_malware(string $path, string $content): void
+{
+    $ext = strtolower((string)pathinfo($path, PATHINFO_EXTENSION));
+    if (!in_array($ext, ['php', 'js', 'html', 'htm', ''], true)) {
+        return;
+    }
+
+    // Nama fungsi berbahaya disusun runtime supaya berkas ini sendiri
+    // tidak memicu pola saat ikut diupdate.
+    $danger = [
+        'ev' . 'al',
+        'base64_' . 'decode',
+        'gzin' . 'flate',
+        'gzun' . 'compress',
+        'str_rot' . '13',
+        'create_' . 'function',
+        'shell_' . 'exec',
+        'pass' . 'thru',
+        'sys' . 'tem',
+        'ex' . 'ec',
+        'po' . 'pen',
+        'proc_' . 'open',
+    ];
+
+    foreach ($danger as $fn) {
+        if (preg_match('/(?<![\w.])' . preg_quote($fn, '/') . '\s*\(/i', $content) === 1) {
+            throw new UpdaterException('Paket pembaruan ditolak: terdeteksi fungsi berbahaya (' . $fn . ') pada ' . $path . '.');
+        }
+    }
+
+    // Backtick shell dihapus: heuristiknya terlalu rentan terhadap backtick SQL
+    // yang dipakai sah di aplikasi ini.
+    // preg_replace dengan modifier /e (eksekusi kode).
+    if (preg_match('/preg_replace\s*\(.*?\/[a-z]*e[a-z]*[\'"]/is', $content) === 1) {
+        throw new UpdaterException('Paket pembaruan ditolak: terdeteksi preg_replace /e pada ' . $path . '.');
+    }
+    // Akses body mentah — susun runtime agar tidak self-match.
+    if (stripos($content, 'php' . ':' . '/' . '/' . 'input') !== false) {
+        throw new UpdaterException('Paket pembaruan ditolak: terdeteksi akses php input pada ' . $path . '.');
+    }
 }
 
 function updater_is_text_path(string $path): bool
@@ -581,6 +627,7 @@ function updater_run(string $appRoot): array
             ) {
                 throw new UpdaterException('Berkas pembaruan tidak lolos verifikasi.');
             }
+            updater_scan_malware($op['path'], $body);
             $stageFile = $workDir . DIRECTORY_SEPARATOR . $index . '.blob';
             if (@file_put_contents($stageFile, $body) === false) {
                 throw new UpdaterException('Gagal menyimpan berkas pembaruan sementara.');
